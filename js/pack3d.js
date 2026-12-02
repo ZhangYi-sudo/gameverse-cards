@@ -165,28 +165,28 @@ export class PackRenderer {
       ctx.fillText(this.pack.icon || '✦', cx, cy + 1);
       ctx.shadowBlur = 0;
 
-      // Top Brand Micro-label
+      // Top Brand Micro-label (always clamped inside foil width!)
+      const maxTw = w - 24;
       ctx.fillStyle = accent + 'bb';
-      ctx.font = '700 9px system-ui, sans-serif';
-      ctx.letterSpacing = '2px';
-      ctx.fillText('GAMEVERSE ARCHIVE', cx, tearY + 28);
+      ctx.font = '700 8px system-ui, sans-serif';
+      ctx.fillText('GAMEVERSE ARCHIVE', cx, tearY + 24, maxTw);
 
       // Pack Title
       const title = this.lang === 'zh' ? this.pack.nameZh : this.pack.nameEn;
       ctx.fillStyle = '#fff9eb';
-      ctx.font = `700 ${title.length > 9 ? 14 : 17}px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif`;
-      ctx.fillText(title, cx, y0 + h * 0.72);
+      ctx.font = `700 ${title.length > 9 ? 13.5 : 16}px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif`;
+      ctx.fillText(title, cx, y0 + h * 0.72, maxTw);
 
       // Pack Subtitle
       const sub = this.lang === 'zh' ? this.pack.subZh : this.pack.subEn;
       ctx.fillStyle = accent + 'cc';
-      ctx.font = '500 9.5px system-ui, "PingFang SC", sans-serif';
-      ctx.fillText(sub.slice(0, 22), cx, y0 + h * 0.79);
+      ctx.font = '500 8.5px system-ui, "PingFang SC", sans-serif';
+      ctx.fillText(sub, cx, y0 + h * 0.79, maxTw);
 
       // Bottom Edition Stamp
-      ctx.fillStyle = '#ffffff66';
-      ctx.font = '600 8.5px monospace';
-      ctx.fillText('EDITION · 2,600+ SOULS', cx, y0 + h - crimpH - 12);
+      ctx.fillStyle = '#ffffff75';
+      ctx.font = '600 7.5px ui-monospace, SFMono-Regular, monospace';
+      ctx.fillText('EDITION · 2,600+ SOULS', cx, y0 + h - crimpH - 10, maxTw);
 
       // Dynamic Specular Holographic Sheen (reacts to idle wave + pointer tilt)
       const sweep = ((t * 0.35 + this.tiltX * 0.5) % 1.8) - 0.4;

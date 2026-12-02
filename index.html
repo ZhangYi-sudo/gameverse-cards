@@ -2,14 +2,14 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#07070d">
   <meta name="description" content="游界万抽 · GameVerse Cards — 收集跨越 45 年游戏史的 2,600+ 真实游戏角色卡牌！">
   <title>游界万抽 · GameVerse Cards</title>
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
+<body data-view="home">
   <canvas id="sky" aria-hidden="true"></canvas>
   <div class="dim" id="dim" aria-hidden="true"></div>
   <div class="ur-rays" id="rays" aria-hidden="true"><i></i></div>
@@ -41,7 +41,7 @@
       <section id="homeView" aria-labelledby="gameTitle">
         <div class="intro">
           <h1 id="gameTitle"><span class="number">游界</span>万抽</h1>
-          <p class="tagline" id="gameTagline">收集跨越 45 年游戏史的 2,600+ 名传奇角色！</p>
+          <p class="tagline" id="gameTagline">收集跨越 45 年游戏史的 2,602 名传奇角色！</p>
         </div>
 
         <div class="level-row" id="levelRow">
@@ -91,20 +91,22 @@
         </div>
       </section>
 
-      <!-- ======================== RESULT VIEW ======================== -->
+      <!-- ======================== RESULT VIEW (100% SINGLE SCREEN!) ======================== -->
       <section id="resultView" hidden>
         <div class="result-top">
           <button type="button" class="back-btn" id="resultBackBtn">← <span id="resultBackLabel">返回开包</span></button>
-          <button type="button" class="fav-btn" id="favoriteButton">☆ <span id="favLabel">收藏</span></button>
+          <span class="result-mid-pill" id="resultProgressPill" hidden>1 / 5</span>
+          <div style="display:flex;gap:6px;align-items:center">
+            <button type="button" class="skip-btn" id="skipBatchBtn" hidden>跳过 ⏭</button>
+            <button type="button" class="fav-btn" id="favoriteButton">☆ <span id="favLabel">收藏</span></button>
+          </div>
         </div>
 
-        <!-- Single Card Inspection / Reveal -->
         <div class="card-wrap" id="cardWrap">
           <div class="card-aura" aria-hidden="true"></div>
           <article class="card" id="personCard"></article>
         </div>
 
-        <!-- Multi-Pull Batch Grid -->
         <div class="batch-grid-wrap" id="batchGridWrap" hidden>
           <div class="batch-summary-bar" id="batchSummaryBar"></div>
           <div class="batch-grid" id="batchGrid"></div>
@@ -116,22 +118,28 @@
         </div>
       </section>
 
-      <!-- ======================== BINDER VIEW (图鉴) ======================== -->
+      <!-- ======================== BINDER VIEW (图鉴 + 列表模式 + 全库剪影) ======================== -->
       <section id="binderView" hidden aria-labelledby="binderTitle">
         <div class="section-head">
           <h2 id="binderTitle">图鉴</h2>
-          <p id="binderCount">0 / 2,625</p>
+          <p id="binderCount">0 / 2,602</p>
         </div>
-        <input type="search" class="binder-search" id="binderSearch" placeholder="搜索角色名或游戏名 (如 马力欧 / Zelda / 原神)...">
+        <input type="search" class="binder-search" id="binderSearch" placeholder="搜索全库角色或游戏名 (如 马力欧 / Zelda / 原神)...">
         <div class="binder-controls">
           <div class="binder-tabs">
-            <button type="button" id="allTab" aria-pressed="true">全部</button>
-            <button type="button" id="favoritesTab" aria-pressed="false">已收藏</button>
+            <button type="button" id="allTab" aria-pressed="true">已收集</button>
+            <button type="button" id="favoritesTab" aria-pressed="false">收藏</button>
+            <button type="button" id="missingTab" aria-pressed="false">未收集</button>
           </div>
-          <select class="binder-sort" id="binderSort" aria-label="图鉴排序"></select>
+          <div class="binder-right-ctrl">
+            <select class="binder-sort" id="binderSort" aria-label="图鉴排序"></select>
+            <button type="button" class="view-toggle" id="viewToggle" title="切换网格/列表视图" aria-label="切换网格/列表视图">☰</button>
+          </div>
         </div>
         <div class="tier-filter" id="tierFilter"></div>
-        <div class="binder-list" id="binderList"></div>
+        <div class="binder-scroll" id="binderScroll">
+          <div class="binder-list" id="binderList"></div>
+        </div>
         <nav class="pager" id="binderPager" hidden aria-label="翻页"></nav>
       </section>
 
@@ -150,18 +158,20 @@
           <h2 id="marketTitle">市场</h2>
           <p id="marketCoins"></p>
         </div>
-        <div class="market-free-card" id="marketFreeCard">
-          <div>
-            <h3 id="mfTitle">限时免费补给包</h3>
-            <p id="mfDesc">每 30 分钟免费领取 1 个随机主题卡包</p>
+        <div class="market-scroll">
+          <div class="market-free-card" id="marketFreeCard">
+            <div>
+              <h3 id="mfTitle">限时免费补给包</h3>
+              <p id="mfDesc">每 30 分钟免费领取 1 个随机主题卡包</p>
+            </div>
+            <button type="button" class="claim-btn" id="mfClaimBtn">领取</button>
           </div>
-          <button type="button" class="claim-btn" id="mfClaimBtn">领取</button>
+          <div class="market-bar">
+            <span id="marketShelfLabel">精选主题货架</span>
+            <span id="marketTimer"></span>
+          </div>
+          <div class="market-grid" id="marketGrid"></div>
         </div>
-        <div class="market-bar">
-          <span id="marketShelfLabel">精选主题货架</span>
-          <span id="marketTimer"></span>
-        </div>
-        <div class="market-grid" id="marketGrid"></div>
       </section>
     </main>
 
@@ -191,13 +201,15 @@
           <button type="button" class="foot-btn" id="aboutButton">关于</button>
           <button type="button" class="foot-btn" id="langButton">EN</button>
         </div>
-        <p class="counter" id="homeCount">已收集 0 / 2,625</p>
+        <p class="counter" id="homeCount">已收集 0 / 2,602</p>
         <div class="foot-right">
-          <button type="button" class="foot-btn" id="giftButton">🎁 <span id="giftLabel">礼物</span></button>
+          <button type="button" class="foot-btn" id="giftButton">🎁 <span id="giftLabel">礼物</span><i class="gift-dot" id="giftDot" hidden></i></button>
         </div>
       </div>
     </footer>
   </div>
+
+  <input type="file" id="importSaveInput" accept="application/json" hidden>
 
   <dialog id="dialog" aria-labelledby="dialogTitle">
     <div class="dialog-head">
