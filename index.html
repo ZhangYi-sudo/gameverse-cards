@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#07070d">
+  <meta name="description" content="游界万抽 · GameVerse Cards — 收集跨越 45 年游戏史的 2,600+ 真实游戏角色卡牌！">
+  <title>游界万抽 · GameVerse Cards</title>
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <div class="dim" id="dim" aria-hidden="true"></div>
+  <div class="ur-rays" id="rays" aria-hidden="true"><i></i></div>
+  <div class="flash" id="flash" aria-hidden="true"></div>
+  <div class="ur-splash" id="urSplash" aria-hidden="true"><i></i><b>UR</b></div>
+  <canvas id="fx" aria-hidden="true"></canvas>
+
+  <button type="button" class="trophy-banner" id="trophyBanner" aria-live="polite">
+    <span class="tb-icon">🏆</span>
+    <span class="tb-body">
+      <strong id="tbTitle"></strong>
+      <span id="tbSub"></span>
+    </span>
+  </button>
+
+  <div class="frame" id="frame">
+    <header class="topbar">
+      <div class="coin-pill" id="coinPill" title="星尘 (用于市场购买卡包)">
+        <span class="coin-star">✦</span>
+        <span id="coinCount">0</span>
+      </div>
+      <nav class="tools" aria-label="快捷菜单">
+        <button class="icon-button" id="soundButton" aria-label="音效开关" title="音效开关"></button>
+      </nav>
+    </header>
+
+    <main>
+      <!-- ======================== HOME VIEW ======================== -->
+      <section id="homeView" aria-labelledby="gameTitle">
+        <div class="intro">
+          <h1 id="gameTitle"><span class="number">游界</span>万抽</h1>
+          <p class="tagline" id="gameTagline">收集跨越 45 年游戏史的 2,600+ 名传奇角色！</p>
+        </div>
+
+        <div class="level-row" id="levelRow">
+          <b class="level-num" id="levelNum">Lv.1</b>
+          <button type="button" class="level-info" id="levelInfo" aria-label="抽卡概率">i</button>
+          <div class="level-bar" aria-hidden="true"><div class="level-bar-fill" id="levelBarFill"></div></div>
+          <button type="button" class="level-chest" id="levelChest" aria-label="升级宝箱">
+            <svg viewBox="0 0 32 30" aria-hidden="true">
+              <defs>
+                <linearGradient id="chE" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f3270"/><stop offset="1" stop-color="#140f28"/></linearGradient>
+                <linearGradient id="chL" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6a57a8"/><stop offset="1" stop-color="#2a2052"/></linearGradient>
+                <linearGradient id="chG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3c4"/><stop offset=".4" stop-color="#f1c75e"/><stop offset="1" stop-color="#b07a26"/></linearGradient>
+                <linearGradient id="chJ" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe1f6"/><stop offset=".5" stop-color="#c08bff"/><stop offset="1" stop-color="#5a2bd8"/></linearGradient>
+              </defs>
+              <path d="M3.5 15h25v8.9a2.6 2.6 0 0 1-2.6 2.6H6.1a2.6 2.6 0 0 1-2.6-2.6z" fill="url(#chE)" stroke="url(#chG)" stroke-width=".9"/>
+              <path d="M8.6 15v11.5M23.4 15v11.5" stroke="url(#chG)" stroke-width="1.5"/>
+              <path d="M3.5 15v-3.1C3.5 8.6 8.5 6.5 16 6.5s12.5 2.1 12.5 5.4V15z" fill="url(#chL)" stroke="url(#chG)" stroke-width=".9"/>
+              <path d="M8.6 7.8V15M23.4 7.8V15" stroke="url(#chG)" stroke-width="1.5"/>
+              <path d="M3.2 15h25.6" stroke="url(#chG)" stroke-width="1.7" stroke-linecap="round"/>
+              <circle cx="16" cy="16.4" r="3.6" fill="url(#chG)"/>
+              <path d="M16 13.7l2.1 2.5-2.1 3-2.1-3z" fill="url(#chJ)"/>
+            </svg>
+            <i class="chest-badge" id="chestBadge" hidden>0</i>
+          </button>
+        </div>
+
+        <div class="stage" id="stage">
+          <div class="halo" aria-hidden="true"></div>
+          <div class="orbit" aria-hidden="true"><i></i></div>
+          <div class="orbit second" aria-hidden="true"><i></i></div>
+          <div class="pack-shadow" aria-hidden="true"></div>
+          <div class="pack-wrap" id="packWrap">
+            <canvas id="pack3d" aria-hidden="true"></canvas>
+            <button type="button" class="pouch" id="pouch" aria-label="点击开包，或向右拖动封口">
+              <span class="tear-hint" id="tearHint">向右撕开 · 或点击开包 ➔</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="home-actions">
+          <div class="batch-row" id="batchRow">
+            <button type="button" class="batch-pill active" data-batch="1">×1 单抽</button>
+            <button type="button" class="batch-pill" data-batch="5">×5 五连</button>
+            <button type="button" class="batch-pill" data-batch="10">×10 十连</button>
+          </div>
+          <div class="pack-switcher" id="packSwitcher" aria-label="选择卡包"></div>
+        </div>
+      </section>
+
+      <!-- ======================== RESULT VIEW ======================== -->
+      <section id="resultView" hidden>
+        <div class="result-top">
+          <button type="button" class="back-btn" id="resultBackBtn">← <span id="resultBackLabel">返回开包</span></button>
+          <button type="button" class="fav-btn" id="favoriteButton">☆ <span id="favLabel">收藏</span></button>
+        </div>
+
+        <!-- Single Card Inspection / Reveal -->
+        <div class="card-wrap" id="cardWrap">
+          <div class="card-aura" aria-hidden="true"></div>
+          <article class="card" id="personCard"></article>
+        </div>
+
+        <!-- Multi-Pull Batch Grid -->
+        <div class="batch-grid-wrap" id="batchGridWrap" hidden>
+          <div class="batch-summary-bar" id="batchSummaryBar"></div>
+          <div class="batch-grid" id="batchGrid"></div>
+        </div>
+
+        <div class="result-actions" id="resultActions">
+          <button type="button" class="share-cta" id="shareButton">⬇ <span id="shareLabel">保存卡图</span></button>
+          <button type="button" class="primary-cta" id="againButton">✦ <span id="againLabel">下一包</span> ➔</button>
+        </div>
+      </section>
+
+      <!-- ======================== BINDER VIEW (图鉴) ======================== -->
+      <section id="binderView" hidden aria-labelledby="binderTitle">
+        <div class="section-head">
+          <h2 id="binderTitle">图鉴</h2>
+          <p id="binderCount">0 / 2,625</p>
+        </div>
+        <input type="search" class="binder-search" id="binderSearch" placeholder="搜索角色名或游戏名 (如 马力欧 / Zelda / 原神)...">
+        <div class="binder-controls">
+          <div class="binder-tabs">
+            <button type="button" id="allTab" aria-pressed="true">全部</button>
+            <button type="button" id="favoritesTab" aria-pressed="false">已收藏</button>
+          </div>
+          <select class="binder-sort" id="binderSort" aria-label="图鉴排序"></select>
+        </div>
+        <div class="tier-filter" id="tierFilter"></div>
+        <div class="binder-list" id="binderList"></div>
+        <nav class="pager" id="binderPager" hidden aria-label="翻页"></nav>
+      </section>
+
+      <!-- ======================== TROPHY VIEW (奖杯) ======================== -->
+      <section id="trophyView" hidden aria-labelledby="trophyTitle">
+        <div class="section-head">
+          <h2 id="trophyTitle">奖杯</h2>
+          <p id="trophyCount">0 / 0</p>
+        </div>
+        <div class="trophy-list" id="trophyList"></div>
+      </section>
+
+      <!-- ======================== MARKET VIEW (市场) ======================== -->
+      <section id="marketView" hidden aria-labelledby="marketTitle">
+        <div class="section-head">
+          <h2 id="marketTitle">市场</h2>
+          <p id="marketCoins"></p>
+        </div>
+        <div class="market-free-card" id="marketFreeCard">
+          <div>
+            <h3 id="mfTitle">限时免费补给包</h3>
+            <p id="mfDesc">每 30 分钟免费领取 1 个随机主题卡包</p>
+          </div>
+          <button type="button" class="claim-btn" id="mfClaimBtn">领取</button>
+        </div>
+        <div class="market-bar">
+          <span id="marketShelfLabel">精选主题货架</span>
+          <span id="marketTimer"></span>
+        </div>
+        <div class="market-grid" id="marketGrid"></div>
+      </section>
+    </main>
+
+    <!-- ======================== SHARED BOTTOM DOCK ======================== -->
+    <footer id="sharedDock" class="shared-dock">
+      <nav class="home-entries" aria-label="主导航">
+        <button type="button" class="entry selected" id="homeButton" data-view="home">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 3h10a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 15 17H5a1.5 1.5 0 0 1-1.5-1.5v-11A1.5 1.5 0 0 1 5 3z"/><path d="M3.5 7h13M10 10.5l1.2 1.8-1.2 1.8-1.2-1.8z"/></svg>
+          <span id="navHome">主页</span>
+        </button>
+        <button type="button" class="entry" id="binderButton" data-view="binder">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="6" height="6" rx="1.2"/><rect x="11" y="3" width="6" height="6" rx="1.2"/><rect x="3" y="11" width="6" height="6" rx="1.2"/><rect x="11" y="11" width="6" height="6" rx="1.2"/></svg>
+          <span id="navBinder">图鉴</span>
+        </button>
+        <button type="button" class="entry" id="trophyButton" data-view="trophy">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 3h8v5a4 4 0 0 1-8 0V3z"/><path d="M6 5H3.5a2 2 0 0 0 2 3.2M14 5h2.5a2 2 0 0 1-2 3.2M10 12v4M7 16h6"/></svg>
+          <span id="navTrophy">奖杯</span>
+        </button>
+        <button type="button" class="entry" id="marketButton" data-view="market">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 7l1.5-4h11L17 7"/><path d="M3 7v9.5A1.5 1.5 0 0 0 4.5 18h11a1.5 1.5 0 0 0 1.5-1.5V7H3z"/><path d="M7.5 10.5a2.5 2.5 0 0 0 5 0"/></svg>
+          <span id="navMarket">市场</span>
+          <span class="entry-badge" id="marketBadge" hidden></span>
+        </button>
+      </nav>
+      <div class="home-foot">
+        <div class="foot-left">
+          <button type="button" class="foot-btn" id="aboutButton">关于</button>
+          <button type="button" class="foot-btn" id="langButton">EN</button>
+        </div>
+        <p class="counter" id="homeCount">已收集 0 / 2,625</p>
+        <div class="foot-right">
+          <button type="button" class="foot-btn" id="giftButton">🎁 <span id="giftLabel">礼物</span></button>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <dialog id="dialog" aria-labelledby="dialogTitle">
+    <div class="dialog-head">
+      <h2 id="dialogTitle"></h2>
+      <button type="button" class="dialog-close" id="dialogClose" aria-label="关闭">✕</button>
+    </div>
+    <div class="dialog-body" id="dialogBody"></div>
+  </dialog>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
