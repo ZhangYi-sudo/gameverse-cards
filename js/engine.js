@@ -263,7 +263,8 @@ function buildCatalog() {
       en: c.en,
       gameZh: c.gameZh,
       gameEn: c.gameEn,
-      year: c.year,
+      year: c.year || 0,
+      yearKnown: !!c.year,
       region: c.region,
       packMask,
       tier: c.tier,
@@ -342,8 +343,8 @@ function buildCatalog() {
     const score = calcCardScore(rawStats, baseTier, talents);
     const obj = {
       id, zh, en, gameZh, gameEn,
-      year: year || (1985 + Math.floor(rng() * 38)),
-      yearApprox: !year,
+      year: year || 0,
+      yearKnown: !!year,
       region,
       packMask,
       tier: baseTier,
@@ -498,12 +499,129 @@ function defaultSave() {
   };
 }
 
+function isPlainObj(v) {
+  return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+
+function clampInt(v, fallback, min = 0, max = 1e12) {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return fallback;
+  return Math.max(min, Math.min(max, Math.floor(v)));
+}
+
+export function sanitizeSave(raw, { strict = false } = {}) {
+  const base = defaultSave();
+  if (!isPlainObj(raw)) {
+    if (strict) throw new Error('Save root must be a JSON object');
+    return base;
+  }
+  if (strict && !isPlainObj(raw.owned)) {
+    throw new Error('Save missing valid owned object');
+  }
+
+  const out = { ...base };
+  out.draws = clampInt(raw.draws, base.draws, 0, 1e8);
+  out.level = clampInt(raw.level, base.level, 1, 9999);
+  out.xp = clampInt(raw.xp, base.xp, 0, 1e9);
+  out.coins = clampInt(raw.coins, base.coins, 0, 1e9);
+  out.chests = clampInt(raw.chests, base.chests, 0, 1e6);
+  out.freeClaimAt = clampInt(raw.freeClaimAt, 0, 0, 1e15);
+  out.shelfSeed = clampInt(raw.shelfSeed, base.shelfSeed, 0, 1e12);
+  out.dailyGiftDay = typeof raw.dailyGiftDay === 'string' && raw.dailyGiftDay.length <= 24 ? raw.dailyGiftDay : '';
+  out.sound = typeof raw.sound === 'boolean' ? raw.sound : base.sound;
+  out.lang = raw.lang === 'zh' || raw.lang === 'en' ? raw.lang : base.lang;
+  out.batchSize = raw.batchSize === 1 || raw.batchSize === 5 || raw.batchSize === 10 ? raw.batchSize : 1;
+
+  // Validate inventory: ONLY known non-base pack IDs with finite positive integer stock
+  const inv = {};
+  if (isPlainObj(raw.inventory)) {
+    for (const [k, v] of Object.entries(raw.inventory)) {
+      if (k !== 'base' && Object.prototype.hasOwnProperty.call(PACK_KINDS, k)) {
+        const qty = clampInt(v, 0, 0, 99999);
+        if (qty > 0) inv[k] = qty;
+      }
+    }
+  } else if (!strict) {
+    Object.assign(inv, base.inventory);
+  }
+  out.inventory = inv;
+
+  out.activePack = (typeof raw.activePack === 'string' && Object.prototype.hasOwnProperty.call(PACK_KINDS, raw.activePack))
+    ? (raw.activePack === 'base' || (out.inventory[raw.activePack] > 0) ? raw.activePack : 'base')
+    : 'base';
+
+  // Validate owned records: ONLY known character IDs with valid plain object schema
+  const owned = {};
+  if (isPlainObj(raw.owned)) {
+    for (const [id, rec] of Object.entries(raw.owned)) {
+      if (!CHAR_BY_ID.has(id) || !isPlainObj(rec)) continue;
+      const count = clampInt(rec.count, 1, 1, 999999);
+      const firstAt = clampInt(rec.firstAt, Date.now(), 0, 1e15);
+      const fav = Boolean(rec.fav);
+      owned[id] = { count, firstAt, fav };
+    }
+  }
+  out.owned = owned;
+
+  // Validate order array: deduplicated, synced strictly with owned
+  const seen = new Set();
+  const order = [];
+  if (Array.isArray(raw.order)) {
+    for (const id of raw.order) {
+      if (typeof id === 'string' && Object.prototype.hasOwnProperty.call(owned, id) && !seen.has(id)) {
+        seen.add(id);
+        order.push(id);
+      }
+    }
+  }
+  for (const id of Object.keys(owned)) {
+    if (!seen.has(id)) {
+      seen.add(id);
+      order.push(id);
+    }
+  }
+  out.order = order;
+
+  // Validate claimedTrophies & shelfBought boolean maps
+  const validTracks = new Set(TROPHY_TRACKS.map((t) => t.id));
+  const claimedTrophies = {};
+  if (isPlainObj(raw.claimedTrophies)) {
+    for (const [k, v] of Object.entries(raw.claimedTrophies)) {
+      const [tid, idxStr] = k.split(':');
+      if (v === true && validTracks.has(tid) && /^\d+$/.test(idxStr || '')) {
+        claimedTrophies[k] = true;
+      }
+    }
+  }
+  out.claimedTrophies = claimedTrophies;
+
+  const shelfBought = {};
+  if (isPlainObj(raw.shelfBought)) {
+    for (const [k, v] of Object.entries(raw.shelfBought)) {
+      if (v === true && /^\d+:\d+$/.test(k)) {
+        shelfBought[k] = true;
+      }
+    }
+  }
+  out.shelfBought = shelfBought;
+
+  // Ensure draws is at least sum of owned copies if consistent
+  const totalCopies = Object.values(owned).reduce((s, r) => s + r.count, 0);
+  if (out.draws < totalCopies) out.draws = totalCopies;
+
+  return out;
+}
+
+export function validateSaveJSON(jsonText) {
+  const parsed = JSON.parse(String(jsonText));
+  return sanitizeSave(parsed, { strict: true });
+}
+
 export function loadSave() {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return defaultSave();
     const parsed = JSON.parse(raw);
-    return { ...defaultSave(), ...parsed, inventory: { ...(parsed.inventory || {}) }, owned: { ...(parsed.owned || {}) } };
+    return sanitizeSave(parsed, { strict: false });
   } catch {
     return defaultSave();
   }
@@ -512,9 +630,26 @@ export function loadSave() {
 export function persistSave(save) {
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+    return true;
   } catch (e) {
     console.warn('Save failed:', e);
+    return false;
   }
+}
+
+// Endgame Star Shard Exchange costs for crafting uncollected souls directly
+export const CRAFT_COSTS = [35, 90, 240, 650, 1600];
+
+export function craftMissingCard(save, charId) {
+  const char = CHAR_BY_ID.get(charId);
+  if (!char || save.owned[charId]) return null;
+  const cost = CRAFT_COSTS[char.tier] ?? 1600;
+  if (save.coins < cost) return null;
+  save.coins -= cost;
+  save.owned[charId] = { count: 1, firstAt: Date.now(), fav: false };
+  if (!Array.isArray(save.order)) save.order = [];
+  save.order.push(charId);
+  return { char, cost };
 }
 
 export function computeStats(save) {
@@ -524,16 +659,17 @@ export function computeStats(save) {
   let cnCount = 0;
   let retroCount = 0;
   let favs = 0;
-  const ids = Object.keys(save.owned);
+  const ids = Object.keys(save.owned || {});
   for (const id of ids) {
     const c = CHAR_BY_ID.get(id);
-    if (!c) continue;
+    const rec = save.owned[id];
+    if (!c || !rec) continue;
     tiers[c.tier]++;
     games.add(c.gameEn);
     regions.add(c.region);
     if ((c.packMask & PACK_BITS.cn) !== 0) cnCount++;
-    if (c.year && c.year <= 1999) retroCount++;
-    if (save.owned[id].fav) favs++;
+    if (c.yearKnown && c.year > 0 && c.year <= 1999) retroCount++;
+    if (rec.fav) favs++;
   }
   return {
     draws: save.draws,

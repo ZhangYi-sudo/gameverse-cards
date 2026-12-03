@@ -1,15 +1,15 @@
-// Main Application Controller for GameVerse Cards (游界万抽) — V2 Ceremony & Zero-Scroll Mobile Shell
+// Main Application Controller for GameVerse Cards (游界万抽) — V3 Polished Ceremony & Zero-Scroll Mobile Shell
 import {
   ALL_CHARACTERS, CHAR_BY_ID, TOTAL_CHARACTERS, RARITIES, REGION_LABELS, PACK_KINDS,
-  TROPHY_TRACKS, TROPHY_GRADES,
-  loadSave, persistSave, computeStats, recordPull, drawOne, getEffectiveWeights,
+  TROPHY_TRACKS, TROPHY_GRADES, CRAFT_COSTS,
+  loadSave, persistSave, validateSaveJSON, computeStats, recordPull, drawOne, getEffectiveWeights,
   xpForLevel, openLevelChest, getMarketShelf, getFreeClaimRemaining, claimFreeMarketPack,
-  checkNewTrophies, claimDailyGift, todayKey,
+  checkNewTrophies, claimDailyGift, craftMissingCard, todayKey,
 } from './engine.js';
-import { renderPortrait, startPortraitAnim, stopPortraitAnim } from './portrait.js';
+import { renderPortrait, renderPortraitThumb, startPortraitAnim, stopPortraitAnim } from './portrait.js';
 import { PackRenderer } from './pack3d.js';
 import { sfx } from './audio.js';
-import { startSky, ParticleFX, bindCardTilt, exportCardPNG, TIER_PARTICLE_COLORS } from './fx.js';
+import { startSky, ParticleFX, bindCardTilt, exportCardPNG } from './fx.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -46,6 +46,13 @@ const STR = {
     chestEmptyBody: '每次开包都会获得经验值，升级即可获得 1 个升级宝箱，内含稀有/主题卡包与星尘！',
     giftTitle: '每日游戏灵魂赠礼',
     aboutTitle: '关于 游界万抽 · GameVerse Cards',
+    soundOn: '关闭音效', soundOff: '开启音效',
+    pouchAria: '点击开包，或向右拖动封口',
+    radarAria: '六维能力雷达图',
+    yearUnknown: '未知',
+    craftBtn: (c) => `✦ 消耗 ${c} 星尘定向兑换`,
+    craftShort: (c) => `星尘不足 (需 ✦${c})`,
+    craftedTitle: '定向兑换成功！',
   },
   en: {
     titleMain: '<span class="number">Game</span>Verse',
@@ -78,6 +85,13 @@ const STR = {
     chestEmptyBody: 'Earn XP from every pull! Leveling up grants a chest filled with themed/rare/gold packs & Shards.',
     giftTitle: 'Daily GameVerse Gift',
     aboutTitle: 'About GameVerse Cards',
+    soundOn: 'Mute audio', soundOff: 'Unmute audio',
+    pouchAria: 'Tap to open pack, or swipe right to tear',
+    radarAria: '6-axis attribute radar chart',
+    yearUnknown: 'Unknown',
+    craftBtn: (c) => `✦ Craft with ${c} Shards`,
+    craftShort: (c) => `Need ✦${c} Shards`,
+    craftedTitle: 'Soul Crafted!',
   },
 };
 
@@ -91,6 +105,8 @@ let lastBatch = [];        // array of { char, isNew } in exact pull order
 let batchSeqIdx = 0;       // current index during sequential multi-pull ceremony
 let binderListCache = [];  // current filtered binder items for swipe/arrow navigation
 let binderIdx = -1;
+let binderSavedScroll = 0;
+let binderRestorePending = false;
 
 let binderTab = 'owned';   // 'owned' | 'fav' | 'missing'
 let binderMode = 'grid';   // 'grid' | 'list'
@@ -101,12 +117,19 @@ let binderPage = 1;
 const PAGE_SIZE = 20;
 
 let isRipping = false;
-let openToken = 0;         // cancellation generation token so aborted ceremonies NEVER fire
+let openToken = 0;         // cancellation generation token so aborted ceremonies & stale timers NEVER fire
 let flipTimers = [];
+let pendingTrophyToasts = [];
 let toastQueue = [];
 let toastTimer = null;
+let renderedMarketSeed = -1;
 
 sfx.setEnabled(save.sound);
+
+// Unlock Web Audio inside trusted user gestures (iOS Safari / WebKit safe)
+const unlockAudioOnce = () => sfx.unlock();
+window.addEventListener('pointerdown', unlockAudioOnce, { passive: true });
+window.addEventListener('keydown', unlockAudioOnce, { passive: true });
 
 // Visual engines
 startSky($('sky'));
@@ -121,6 +144,10 @@ function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 }
 
+function yearDisplay(char) {
+  return char.yearKnown ? String(char.year) : T().yearUnknown;
+}
+
 function formatMs(ms) {
   const sec = Math.max(0, Math.ceil(ms / 1000));
   return `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
@@ -131,18 +158,27 @@ function clearCeremonyTimers() {
   flipTimers = [];
 }
 
+function abortCeremony(clearParticles = false) {
+  clearCeremonyTimers();
+  fx.cancelScheduled();
+  if (clearParticles) fx.clear();
+  sfx.cancelReveal();
+  $('flash').classList.remove('go');
+  $('urSplash').classList.remove('go');
+}
+
 // ======================== AUTO-FIT SINGLE-SCREEN CARD SCALER ========================
-// Guarantees the opened collectible card fits 100% inside .card-wrap with ZERO vertical overflow on EVERY phone!
+// Guarantees the opened collectible card is dead-centered inside .card-wrap with ZERO clipping even with safe areas!
 function fitCardToStage() {
   const wrap = $('cardWrap');
   const card = $('personCard');
   if (!wrap || !card || wrap.hidden || currentView !== 'result') return;
-  card.style.setProperty('--card-scale', '1');
-  const availH = wrap.clientHeight - 8;
+  const body = card.querySelector('.card-body') || card;
+  const availH = wrap.clientHeight - 4;
   const availW = wrap.clientWidth - 4;
-  const naturalH = card.offsetHeight;
-  const naturalW = card.offsetWidth;
-  if (!naturalH || !naturalW || availH <= 0) return;
+  const naturalH = body.offsetHeight;
+  const naturalW = body.offsetWidth;
+  if (!naturalH || !naturalW || availH <= 0 || availW <= 0) return;
   const scale = Math.min(1, availH / naturalH, availW / naturalW);
   card.style.setProperty('--card-scale', scale.toFixed(4));
 }
@@ -152,9 +188,14 @@ if (typeof ResizeObserver === 'function') {
 }
 window.addEventListener('resize', fitCardToStage);
 
-// ======================== SOUND ICON ========================
+// ======================== SOUND ICON & A11Y LANG SYNC ========================
 function updateSoundIcon() {
-  $('soundButton').innerHTML = save.sound
+  const t = T();
+  const btn = $('soundButton');
+  const label = save.sound ? t.soundOn : t.soundOff;
+  btn.setAttribute('aria-label', label);
+  btn.setAttribute('title', label);
+  btn.innerHTML = save.sound
     ? '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 8h3l4-3.5v11L6 12H3z"/><path d="M13.5 7.5a3.8 3.8 0 0 1 0 5M15.8 5.2a7 7 0 0 1 0 9.6"/></svg>'
     : '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 8h3l4-3.5v11L6 12H3z"/><path d="M13.5 7.5l4 5m0-5l-4 5"/></svg>';
 }
@@ -169,7 +210,7 @@ function openDialog(title, html) {
 $('dialogClose').addEventListener('click', () => { sfx.click(); dialog.close(); });
 dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
 
-// ======================== TROPHY TOAST ========================
+// ======================== TROPHY TOAST (ATOMIC SETTLEMENT + DEFERRED PRESENTATION) ========================
 function enqueueToast(title, sub) {
   toastQueue.push({ title, sub });
   if (!toastTimer) showNextToast();
@@ -191,31 +232,46 @@ $('trophyBanner').addEventListener('click', () => {
   switchView('trophy');
 });
 
-function runTrophyCheck() {
+function settleTrophies({ deferToast = false } = {}) {
   const unlocked = checkNewTrophies(save);
-  if (unlocked.length) {
-    persistSave(save);
-    for (const u of unlocked) {
-      const name = save.lang === 'zh' ? u.track.zh : u.track.en;
-      const goal = save.lang === 'zh' ? u.track.goalZh(u.goal) : u.track.goalEn(u.goal);
-      const pack = PACK_KINDS[u.reward.pack];
-      const pName = save.lang === 'zh' ? pack.nameZh : pack.nameEn;
-      enqueueToast(`${name} · ${goal}`, `+${u.reward.qty} ${pName}, +${u.reward.coins} ✦`);
-    }
+  if (!unlocked.length) return [];
+  persistSave(save);
+  if (deferToast) {
+    pendingTrophyToasts.push(...unlocked);
+  } else {
+    emitTrophyToasts(unlocked);
     refreshHeaderAndHome();
   }
+  return unlocked;
+}
+
+function emitTrophyToasts(list) {
+  for (const u of list) {
+    const name = save.lang === 'zh' ? u.track.zh : u.track.en;
+    const goal = save.lang === 'zh' ? u.track.goalZh(u.goal) : u.track.goalEn(u.goal);
+    const pack = PACK_KINDS[u.reward.pack];
+    const pName = save.lang === 'zh' ? pack.nameZh : pack.nameEn;
+    enqueueToast(`${name} · ${goal}`, `+${u.reward.qty} ${pName}, +${u.reward.coins} ✦`);
+  }
+}
+
+function flushPendingTrophyToasts() {
+  if (!pendingTrophyToasts.length) return;
+  const items = pendingTrophyToasts.splice(0);
+  emitTrophyToasts(items);
 }
 
 // ======================== VIEW ROUTING ========================
 function switchView(view) {
+  const prevView = currentView;
   if (view !== 'result') {
     openToken++;
-    clearCeremonyTimers();
+    abortCeremony(true);
     stopPortraitAnim();
     isRipping = false;
     $('rays').classList.remove('go');
     $('dim').classList.remove('on');
-    $('urSplash').classList.remove('go');
+    flushPendingTrophyToasts();
   }
   currentView = view;
   document.body.dataset.view = view;
@@ -225,28 +281,54 @@ function switchView(view) {
   document.querySelectorAll('#sharedDock .entry').forEach((btn) => {
     btn.classList.toggle('selected', btn.dataset.view === view);
   });
-  if (view === 'home') refreshHeaderAndHome();
-  if (view === 'binder') renderBinder();
+
+  // Pause Pack3D RAF when off Home to save mobile GPU/battery
+  if (view === 'home') {
+    refreshHeaderAndHome();
+    packRenderer.start();
+  } else {
+    packRenderer.stop();
+  }
+
+  if (view === 'binder') {
+    if (prevView === 'result' && resultSource === 'binder' && binderIdx >= 0) {
+      binderPage = Math.floor(binderIdx / PAGE_SIZE) + 1;
+      binderRestorePending = true;
+    }
+    renderBinder();
+  }
   if (view === 'trophy') renderTrophies();
   if (view === 'market') renderMarket();
 }
 
-// ======================== HOME & PACK SWITCHER ========================
+// ======================== HOME & PACK SWITCHER (SINGLE SOURCE OF TRUTH!) ========================
 function ensureValidActivePack() {
   if (save.activePack !== 'base' && !(save.inventory[save.activePack] > 0)) {
     save.activePack = 'base';
   }
 }
 
-function getEffectivePullCount() {
-  const id = save.activePack;
-  if (id === 'base') return save.batchSize;
-  return Math.min(save.batchSize, save.inventory[id] || 0);
+function getEffectivePullCount(packId = save.activePack) {
+  if (packId === 'base') return save.batchSize;
+  return Math.min(save.batchSize, Math.max(0, Math.floor(Number(save.inventory[packId]) || 0)));
+}
+
+// Unified plan used by BOTH Result CTA label AND Result CTA click handler so label & action NEVER diverge!
+function getNextPackPlan() {
+  const packId = save.activePack;
+  const pack = PACK_KINDS[packId] || PACK_KINDS.base;
+  const stock = packId === 'base' ? Infinity : Math.max(0, Math.floor(Number(save.inventory[packId]) || 0));
+  const hasStock = packId === 'base' || stock > 0;
+  const count = packId === 'base' ? save.batchSize : Math.min(save.batchSize, stock);
+  return { packId, pack, hasStock, count };
 }
 
 function refreshHeaderAndHome() {
   ensureValidActivePack();
   const t = T();
+  document.documentElement.lang = save.lang === 'zh' ? 'zh-CN' : 'en';
+  updateSoundIcon();
+  $('pouch').setAttribute('aria-label', t.pouchAria);
   $('gameTitle').innerHTML = t.titleMain;
   $('gameTagline').textContent = t.tagline;
   const effCount = getEffectivePullCount();
@@ -278,7 +360,7 @@ function refreshHeaderAndHome() {
   if (save.chests > 0) {
     chestBtn.classList.add('ready');
     badge.hidden = false;
-    badge.textContent = save.chests;
+    badge.textContent = String(save.chests);
   } else {
     chestBtn.classList.remove('ready');
     badge.hidden = true;
@@ -295,26 +377,37 @@ function refreshHeaderAndHome() {
     btn.classList.toggle('active', save.batchSize === b);
   });
 
-  // Pack switcher
+  // Pack switcher — rendered with textContent (ZERO HTML injection risk!)
   const switcher = $('packSwitcher');
+  switcher.textContent = '';
   const ownedPackIds = Object.keys(PACK_KINDS).filter((id) => id === 'base' || (save.inventory[id] > 0));
-  switcher.innerHTML = ownedPackIds.map((id) => {
+  for (const id of ownedPackIds) {
     const p = PACK_KINDS[id];
     const name = save.lang === 'zh' ? p.nameZh : p.nameEn;
-    const qty = id === 'base' ? '∞' : `×${save.inventory[id]}`;
-    const sel = save.activePack === id ? ' selected' : '';
-    return `<button type="button" class="pack-chip${sel}" data-pack="${id}"><span>${p.icon}</span><span>${esc(name)}</span><span class="pc-qty">${qty}</span></button>`;
-  }).join('');
+    const qtyNum = id === 'base' ? Infinity : Math.max(0, Math.floor(Number(save.inventory[id]) || 0));
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `pack-chip${save.activePack === id ? ' selected' : ''}`;
+    btn.dataset.pack = id;
 
-  switcher.querySelectorAll('.pack-chip').forEach((btn) => {
+    const spIcon = document.createElement('span');
+    spIcon.textContent = p.icon;
+    const spName = document.createElement('span');
+    spName.textContent = name;
+    const spQty = document.createElement('span');
+    spQty.className = 'pc-qty';
+    spQty.textContent = id === 'base' ? '∞' : `×${qtyNum}`;
+
+    btn.append(spIcon, spName, spQty);
     btn.addEventListener('click', () => {
       if (isRipping) return;
       sfx.click();
-      save.activePack = btn.dataset.pack;
+      save.activePack = id;
       persistSave(save);
       refreshHeaderAndHome();
     });
-  });
+    switcher.appendChild(btn);
+  }
 
   packRenderer.setPack(PACK_KINDS[save.activePack] || PACK_KINDS.base, save.lang);
   if (!isRipping) {
@@ -323,30 +416,45 @@ function refreshHeaderAndHome() {
   }
 }
 
-// ======================== PACK TEAR PHYSICS ========================
+// ======================== PACK TEAR PHYSICS (POINTER-ID TRACKED, SAFE POINTERCANCEL) ========================
 function setupPackInteraction() {
   const pouch = $('pouch');
   const wrap = $('packWrap');
-  let dragging = false, startX = 0, startY = 0, maxProgress = 0, lastStep = 0, moved = false;
+  let activePointerId = null;
+  let startX = 0, startY = 0, maxProgress = 0, lastStep = 0, moved = false;
+  let ignoreNextClick = false;
+
+  const resetSealed = () => {
+    activePointerId = null;
+    pouch.classList.remove('dragging');
+    if (!isRipping) {
+      packRenderer.setTear(0);
+      wrap.classList.remove('gripped');
+    }
+  };
 
   pouch.addEventListener('pointerdown', (e) => {
-    if (isRipping) return;
-    dragging = true; moved = false; maxProgress = 0; lastStep = 0;
+    sfx.unlock();
+    if (isRipping || activePointerId !== null) return;
+    activePointerId = e.pointerId;
+    moved = false; maxProgress = 0; lastStep = 0;
     startX = e.clientX; startY = e.clientY;
-    pouch.setPointerCapture(e.pointerId);
+    try { pouch.setPointerCapture(e.pointerId); } catch {}
     pouch.classList.add('dragging');
     wrap.classList.add('gripped');
   });
 
   pouch.addEventListener('pointermove', (e) => {
     const rect = pouch.getBoundingClientRect();
-    const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
-    packRenderer.setTilt(nx, ny);
-    if (!dragging || isRipping) return;
+    if (rect.width && rect.height) {
+      const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
+      packRenderer.setTilt(nx, ny);
+    }
+    if (activePointerId !== e.pointerId || isRipping) return;
     const dx = e.clientX - startX;
     if (Math.abs(dx) > 8 || Math.abs(e.clientY - startY) > 8) moved = true;
-    if (dx > 6) {
+    if (dx > 6 && rect.width > 0) {
       const p = Math.min(1, dx / (rect.width * 0.6));
       maxProgress = Math.max(maxProgress, p);
       packRenderer.setTear(maxProgress);
@@ -355,62 +463,99 @@ function setupPackInteraction() {
         lastStep = step;
         sfx.tearTick(maxProgress);
         fx.emit(rect.left + rect.width * maxProgress, rect.top + rect.height * 0.12, 4, {
-          colors: ['#fffbeb', '#f6e6bd', PACK_KINDS[save.activePack].accent],
+          colors: ['#fffbeb', '#f6e6bd', (PACK_KINDS[save.activePack] || PACK_KINDS.base).accent],
           speedMin: 40, speedMax: 130, lifeMin: 0.22, lifeMax: 0.42, sizeMax: 3,
         });
       }
       if (maxProgress >= 0.86) {
-        dragging = false;
+        activePointerId = null;
+        ignoreNextClick = true;
         pouch.classList.remove('dragging');
         triggerPackOpen();
       }
     }
   });
 
-  const endDrag = () => {
-    if (!dragging) return;
-    dragging = false;
+  pouch.addEventListener('pointerup', (e) => {
+    if (activePointerId !== e.pointerId) return;
+    activePointerId = null;
     pouch.classList.remove('dragging');
+    ignoreNextClick = true;
+    setTimeout(() => { ignoreNextClick = false; }, 80);
     if (isRipping) return;
     if (!moved || maxProgress >= 0.42) animateAutoTear();
     else {
       packRenderer.setTear(0);
       wrap.classList.remove('gripped');
     }
-  };
-  pouch.addEventListener('pointerup', endDrag);
-  pouch.addEventListener('pointercancel', endDrag);
-  pouch.addEventListener('pointerleave', () => { if (!dragging) packRenderer.setTilt(0, 0); });
+  });
+
+  // Cancel ALWAYS springs back cleanly to sealed state (never submits an unintended rip!)
+  pouch.addEventListener('pointercancel', (e) => {
+    if (activePointerId !== e.pointerId) return;
+    ignoreNextClick = true;
+    setTimeout(() => { ignoreNextClick = false; }, 80);
+    resetSealed();
+  });
+
+  // Native keyboard Enter/Space activation on focused #pouch button!
+  pouch.addEventListener('click', (e) => {
+    if (ignoreNextClick) { ignoreNextClick = false; return; }
+    sfx.unlock();
+    if (!isRipping && currentView === 'home' && !dialog.open) {
+      animateAutoTear();
+    }
+  });
+
+  pouch.addEventListener('pointerleave', () => {
+    if (activePointerId === null) packRenderer.setTilt(0, 0);
+  });
 }
 
-function animateAutoTear() {
-  if (isRipping) return;
+// Token-guarded scheduled auto-tear used by "Next Pack" and "Chest -> Rip Now"
+function scheduleHomeAutoTear(expectedPackId, delayMs = 140) {
+  const myToken = ++openToken;
+  const tid = setTimeout(() => {
+    if (myToken !== openToken) return;
+    if (currentView !== 'home' || dialog.open || isRipping) return;
+    if (save.activePack !== expectedPackId) return;
+    animateAutoTear(myToken);
+  }, delayMs);
+  flipTimers.push(tid);
+}
+
+function animateAutoTear(existingToken = null) {
+  if (isRipping || currentView !== 'home' || dialog.open) return;
   ensureValidActivePack();
   if (save.activePack !== 'base' && !(save.inventory[save.activePack] > 0)) {
     refreshHeaderAndHome();
     return;
   }
+  const myToken = existingToken ?? ++openToken;
+  const targetPackId = save.activePack;
   isRipping = true;
-  const myToken = ++openToken;
   const wrap = $('packWrap');
   wrap.classList.add('gripped');
   const t0 = performance.now();
-  const dur = 210;
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const dur = reduced ? 40 : 210;
   const startTear = packRenderer.tear;
   const rect = $('pouch').getBoundingClientRect();
 
   const step = (now) => {
-    if (myToken !== openToken) { isRipping = false; return; }
+    // Stale callback exits immediately WITHOUT mutating isRipping of any newer flow!
+    if (myToken !== openToken) return;
     const p = Math.min(1, (now - t0) / dur);
     const tear = startTear + (1 - startTear) * p;
     packRenderer.setTear(tear);
-    if (Math.random() < 0.45) {
+    if (!reduced && Math.random() < 0.45 && rect.width > 0) {
       fx.emit(rect.left + rect.width * tear, rect.top + rect.height * 0.12, 3, {
         colors: ['#ffffff', '#f6e6bd'], speedMin: 30, speedMax: 120, lifeMax: 0.38, sizeMax: 2.8,
       });
     }
     if (p < 1) requestAnimationFrame(step);
     else {
+      if (myToken !== openToken || currentView !== 'home' || dialog.open || save.activePack !== targetPackId) return;
       isRipping = false;
       triggerPackOpen(myToken);
     }
@@ -419,13 +564,13 @@ function animateAutoTear() {
   requestAnimationFrame(step);
 }
 
-// ======================== PACK OPEN -> TRUE CARD-BACK CEREMONY ========================
+// ======================== PACK OPEN -> ATOMIC SETTLEMENT + TRUE CARD-BACK CEREMONY ========================
 function triggerPackOpen(existingToken = null) {
-  if (isRipping) return;
+  if (isRipping || currentView !== 'home' || dialog.open) return;
   ensureValidActivePack();
   const packId = save.activePack;
   const isBase = packId === 'base';
-  const count = isBase ? save.batchSize : Math.min(save.batchSize, save.inventory[packId] || 0);
+  const count = getEffectivePullCount(packId);
   if (count <= 0) {
     refreshHeaderAndHome();
     return;
@@ -440,7 +585,7 @@ function triggerPackOpen(existingToken = null) {
   isRipping = true;
   $('packWrap').classList.add('torn');
 
-  // Resolve draws in exact pull order (never sorting away the suspense!)
+  // Resolve draws in exact pull order & settle trophies/coins/inventory ATOMICALLY before animation!
   const pulls = [];
   const ownedSet = new Set(Object.keys(save.owned));
   for (let i = 0; i < count; i++) {
@@ -449,15 +594,22 @@ function triggerPackOpen(existingToken = null) {
     ownedSet.add(char.id);
     pulls.push({ char, isNew: res.isNew });
   }
+  // Settle trophies & rewards atomically so leaving mid-animation NEVER loses earned rewards!
+  const newlyUnlocked = checkNewTrophies(save);
+  if (newlyUnlocked.length) pendingTrophyToasts.push(...newlyUnlocked);
+  // Keep activePack honest immediately after stock deduction & trophy reward grants
+  ensureValidActivePack();
   persistSave(save);
 
   // Dry tactile foil rip (DOES NOT spoil rarity before the flip!)
   sfx.rip();
   const rect = $('packWrap').getBoundingClientRect();
-  fx.emit(rect.left + rect.width / 2, rect.top + rect.height * 0.16, 26, {
-    colors: ['#fffbeb', '#f6e6bd', PACK_KINDS[packId].accent],
-    speedMin: 90, speedMax: 300, lifeMax: 0.72,
-  });
+  if (rect.width > 0) {
+    fx.emit(rect.left + rect.width / 2, rect.top + rect.height * 0.16, 26, {
+      colors: ['#fffbeb', '#f6e6bd', (PACK_KINDS[packId] || PACK_KINDS.base).accent],
+      speedMin: 90, speedMax: 300, lifeMax: 0.72,
+    });
+  }
 
   // Clean handoff to Card-Back Flip Ceremony (190ms after foil snap)
   const tid = setTimeout(() => {
@@ -477,10 +629,10 @@ function triggerPackOpen(existingToken = null) {
   flipTimers.push(tid);
 }
 
-// ======================== CARD RADAR & DOUBLE-SIDED 3D FLIP ========================
+// ======================== CARD RADAR & TRUE LAYERED 3D FLIP ========================
 function buildRadarSVG(attributes) {
   const dirs = [[0, -1], [0.866, -0.5], [0.866, 0.5], [0, 1], [-0.866, 0.5], [-0.866, -0.5]];
-  const cx = 105, cy = 48, R = 33;
+  const cx = 105, cy = 48;
   const peak = Math.max(...attributes.map((a) => a.score));
   const scale = peak > 105 ? 30 : 33;
   const reach = (score) => (score <= 100 ? (scale * score) / 100 : scale + (37 - scale) * Math.min(1, (score - 100) / 45));
@@ -509,7 +661,13 @@ function buildRadarSVG(attributes) {
     const name = save.lang === 'zh' ? a.zh : a.en;
     return `<text x="${lx}" y="${ly}" text-anchor="${anc}" class="radar-lbl">${name} <tspan class="radar-val">${a.score}</tspan></text>`;
   }).join('');
-  return `<div class="radar-box"><svg class="radar-svg" viewBox="0 0 210 96" aria-label="六维能力雷达图">${grids}${axes}${poly}${dots}${labels}</svg></div>`;
+  return `<div class="radar-box"><svg class="radar-svg" viewBox="0 0 210 96" aria-label="${esc(T().radarAria)}">${grids}${axes}${poly}${dots}${labels}</svg></div>`;
+}
+
+function setResultCardInteractive(enabled) {
+  $('favoriteButton').disabled = !enabled;
+  $('shareButton').disabled = !enabled;
+  $('againButton').disabled = !enabled;
 }
 
 function updateResultCTA() {
@@ -541,22 +699,22 @@ function updateResultCTA() {
     return;
   }
 
-  // Single pull from Home — HONEST stock check!
+  // Single pull from Home — uses exact same getNextPackPlan() as click handler!
   $('resultBackLabel').textContent = t.backHome;
   again.hidden = false;
-  const packId = save.activePack;
-  const hasStock = packId === 'base' || (save.inventory[packId] > 0);
-  if (hasStock) {
-    const p = PACK_KINDS[packId];
-    const pName = save.lang === 'zh' ? p.nameZh : p.nameEn;
-    $('againLabel').textContent = save.lang === 'zh' ? `下一包 · ${pName}` : `Open ${pName}`;
+  const plan = getNextPackPlan();
+  if (plan.hasStock) {
+    const pName = save.lang === 'zh' ? plan.pack.nameZh : plan.pack.nameEn;
+    $('againLabel').textContent = plan.count > 1
+      ? (save.lang === 'zh' ? `再抽 ${plan.count} 包 · ${pName}` : `Pull ×${plan.count} ${pName}`)
+      : (save.lang === 'zh' ? `下一包 · ${pName}` : `Open ${pName}`);
   } else {
     $('againLabel').textContent = t.outOfStock;
   }
 }
 
 function presentCard(char, source = 'home', animate = false, isNew = false, token = null) {
-  clearCeremonyTimers();
+  abortCeremony(false);
   stopPortraitAnim();
   const myToken = token ?? ++openToken;
   currentCard = char;
@@ -578,7 +736,7 @@ function presentCard(char, source = 'home', animate = false, isNew = false, toke
   $('favoriteButton').classList.toggle('on', isFav);
   $('favoriteButton').innerHTML = `${isFav ? '★' : '☆'} <span id="favLabel">${isFav ? t.favOn : t.favAdd}</span>`;
 
-  // Build double-sided card DOM (Front + Ornate Cosmic Back!)
+  // Build layered double-sided card DOM (.card-hover-wrap > .card-tilt-wrap > .card-body)
   const name = save.lang === 'zh' ? char.zh : char.en;
   const subName = save.lang === 'zh' ? (char.en !== char.zh ? char.en : '') : (char.zh !== char.en ? char.zh : '');
   const game = save.lang === 'zh' ? char.gameZh : char.gameEn;
@@ -587,8 +745,13 @@ function presentCard(char, source = 'home', animate = false, isNew = false, toke
   const reg = save.lang === 'zh' ? regObj.zh : regObj.en;
   const gender = char.gender === 'M' ? t.genderM : char.gender === 'F' ? t.genderF : t.genderX;
   const quote = save.lang === 'zh' ? char.quoteZh : char.quoteEn;
-  const ageYears = Math.max(1, 2026 - char.year);
-  const debutStr = save.lang === 'zh' ? `${char.year}年 (${ageYears}年)` : `${char.year} (${ageYears}y)`;
+  let debutStr;
+  if (char.yearKnown) {
+    const ageYears = Math.max(1, 2026 - char.year);
+    debutStr = save.lang === 'zh' ? `${char.year}年 (${ageYears}年)` : `${char.year} (${ageYears}y)`;
+  } else {
+    debutStr = t.yearUnknown;
+  }
   const pct = char.percentile < 1 ? char.percentile.toFixed(2) : char.percentile.toFixed(1);
   const rankStr = save.lang === 'zh' ? `前 ${pct}%` : `Top ${pct}%`;
   const prestigePct = Math.max(8, Math.min(100, 100 - char.percentile));
@@ -612,40 +775,48 @@ function presentCard(char, source = 'home', animate = false, isNew = false, toke
   }).join('');
 
   const card = $('personCard');
+  card.dataset.swipeLocked = '';
+  card.style.setProperty('--rx', '0deg');
+  card.style.setProperty('--ry', '0deg');
+  card.style.setProperty('--mx', '50%');
   card.className = `card ${rKey}${animate ? ' face-down' : ' idle-sway'}`;
   card.innerHTML = `
-    <div class="card-body">
-      <div class="card-face card-face-back" aria-hidden="true">
-        <div class="card-back-ornament">
-          <div class="card-back-ring">✦</div>
-          <div class="card-back-label">GAMEVERSE</div>
-        </div>
-      </div>
-      <div class="card-face card-face-front">
-        ${twinkles}${motes}
-        <div class="portrait">
-          <canvas width="672" height="352" aria-label="${esc(name)}"></canvas>
-          ${isNew ? `<span class="portrait-new">${t.newTag}</span>` : ''}
-          ${dupCount > 1 ? `<span class="portrait-dup">×${dupCount}</span>` : ''}
-          <span class="portrait-meta">#${String(char.rank).padStart(4, '0')} / ${TOTAL_CHARACTERS}</span>
-        </div>
-        <div class="record">
-          <div class="name-row">
-            <span class="rarity-chip">${rKey}</span>
-            <h2 title="${esc(name)}">${esc(name)}</h2>
-            <span class="card-score">${char.score}</span>
+    <div class="card-hover-wrap">
+      <div class="card-tilt-wrap">
+        <div class="card-body">
+          <div class="card-face card-face-back" aria-hidden="true">
+            <div class="card-back-ornament">
+              <div class="card-back-ring">✦</div>
+              <div class="card-back-label">GAMEVERSE</div>
+            </div>
           </div>
-          <p class="origin"><strong>${esc(game)}</strong>${subName ? ` · ${esc(subName)}` : ''} · ${esc(reg)} · ${gender}</p>
-          <dl class="spec-strip">
-            <div><dt>${t.debutCol}</dt><dd>${debutStr}</dd></div>
-            <div><dt>${t.roleCol}</dt><dd>${esc(role)}</dd></div>
-            <div><dt>${t.rankCol}</dt><dd><button type="button" class="spec-rank-btn" id="rankInfoBtn">${rankStr}</button></dd></div>
-          </dl>
-          <div class="prestige-line" aria-hidden="true"><i style="width:${prestigePct.toFixed(1)}%"></i></div>
-          <p class="wish"><b>${t.quoteHead}</b><span>「${esc(quote)}」</span></p>
-          ${buildRadarSVG(char.attributes)}
-          <div class="tags-head">${t.talentsHead}</div>
-          <div class="tag-row">${tagsHTML}</div>
+          <div class="card-face card-face-front">
+            ${twinkles}${motes}
+            <div class="portrait">
+              <canvas width="672" height="352" aria-label="${esc(name)}"></canvas>
+              ${isNew ? `<span class="portrait-new">${t.newTag}</span>` : ''}
+              ${dupCount > 1 ? `<span class="portrait-dup">×${dupCount}</span>` : ''}
+              <span class="portrait-meta">#${String(char.rank).padStart(4, '0')} / ${TOTAL_CHARACTERS}</span>
+            </div>
+            <div class="record">
+              <div class="name-row">
+                <span class="rarity-chip">${rKey}</span>
+                <h2 title="${esc(name)}">${esc(name)}</h2>
+                <span class="card-score">${char.score}</span>
+              </div>
+              <p class="origin"><strong>${esc(game)}</strong>${subName ? ` · ${esc(subName)}` : ''} · ${esc(reg)} · ${gender}</p>
+              <dl class="spec-strip">
+                <div><dt>${t.debutCol}</dt><dd>${esc(debutStr)}</dd></div>
+                <div><dt>${t.roleCol}</dt><dd title="${esc(role)}">${esc(role)}</dd></div>
+                <div><dt>${t.rankCol}</dt><dd><button type="button" class="spec-rank-btn" id="rankInfoBtn">${rankStr}</button></dd></div>
+              </dl>
+              <div class="prestige-line" aria-hidden="true"><i style="width:${prestigePct.toFixed(1)}%"></i></div>
+              <button type="button" class="wish" id="quoteDetailBtn"><b>${t.quoteHead}</b><span>「${esc(quote)}」</span></button>
+              ${buildRadarSVG(char.attributes)}
+              <div class="tags-head">${t.talentsHead}</div>
+              <div class="tag-row">${tagsHTML}</div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -654,7 +825,7 @@ function presentCard(char, source = 'home', animate = false, isNew = false, toke
   const pCanvas = card.querySelector('.portrait canvas');
   startPortraitAnim(pCanvas, char);
 
-  // Modals on rank & talents
+  // Modals on rank, full quote/role & talents
   $('rankInfoBtn')?.addEventListener('click', () => {
     sfx.click();
     openDialog(
@@ -663,6 +834,15 @@ function presentCard(char, source = 'home', animate = false, isNew = false, toke
        <p><strong>${save.lang === 'zh' ? '综合评分' : 'Card Score'}:</strong> ${char.score}</p>
        <p><strong>${save.lang === 'zh' ? '拥有数量' : 'Owned Copies'}:</strong> ×${dupCount}</p>
        <p style="color:var(--dim);font-size:12px">${save.lang === 'zh' ? '基于 Wikidata 全球多语言影响力、经典作品历史地位及六维能力综合评定。' : 'Ranked by global Wikipedia reach, historical legacy, and 6-axis stats.'}</p>`
+    );
+  });
+  $('quoteDetailBtn')?.addEventListener('click', () => {
+    sfx.click();
+    openDialog(
+      name,
+      `<p style="margin-top:0"><strong>${esc(game)}</strong> · ${esc(debutStr)} · ${esc(role)}</p>
+       <p style="font-style:italic;padding:10px 12px;border-radius:10px;background:#ffffff0d;border-left:3px solid var(--gold)">「${esc(quote)}」</p>
+       <p style="font-size:11.5px;color:var(--dim);margin-bottom:0">${save.lang === 'zh' ? '招牌天赋' : 'Signature Talents'}: ${(char.talents || []).map((x) => esc(save.lang === 'zh' ? x[0] : x[1])).join(' · ')}</p>`
     );
   });
   card.querySelectorAll('.talent-pill').forEach((pill) => {
@@ -683,54 +863,61 @@ function presentCard(char, source = 'home', animate = false, isNew = false, toke
 
   // Ceremony vs instant display
   if (!animate) {
+    setResultCardInteractive(true);
     $('cardWrap').className = `card-wrap ${rKey}`;
     $('rays').classList.toggle('go', char.tier === 4);
     $('dim').classList.remove('on');
     return;
   }
 
-  // PHASE 1: Hold on ornate Card Back (suspense swell, NO premature rarity spoiler!)
+  // PHASE 1: Lock card-front & actions while holding on ornate Card Back (NO premature peeking!)
+  setResultCardInteractive(false);
   $('cardWrap').className = 'card-wrap holding';
   $('rays').classList.remove('go');
   $('dim').classList.toggle('on', char.tier >= 2);
-  sfx.swell(char.tier);
 
-  const holdMs = [180, 300, 500, 740, 1020][char.tier] || 220;
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const holdMs = reduced ? 90 : ([180, 300, 500, 740, 980][char.tier] || 220);
+  sfx.swell(char.tier, holdMs);
 
-  // PHASE 2: True 3D Flip Impact Frame -> Reveal Rarity, Sound, Particles, UR Burst!
+  // PHASE 2: Explicit Keyframe 3D Flip Reveal -> Sync Impact Sound, Particles & UR Burst at midpoint (180ms)!
   const tid1 = setTimeout(() => {
     if (myToken !== openToken) return;
     sfx.flip();
     card.classList.remove('face-down');
+    void card.offsetWidth;
+    card.classList.add('flipping');
 
-    // Impact peaks midway through the 620ms flip (at 180ms)
+    const impactDelay = reduced ? 20 : 185;
     const tid2 = setTimeout(() => {
       if (myToken !== openToken) return;
+      setResultCardInteractive(true);
       $('cardWrap').className = `card-wrap ${rKey}`;
       $('rays').classList.toggle('go', char.tier === 4);
       sfx.reveal(char.tier);
       fx.celebrateTier(char.tier);
 
-      if (char.tier >= 3) {
+      if (char.tier >= 3 && !reduced) {
         const flash = $('flash');
         flash.className = `flash ${rKey}`;
         void flash.offsetWidth;
         flash.classList.add('go');
       }
-      if (char.tier === 4) {
+      if (char.tier === 4 && !reduced) {
         const sp = $('urSplash');
         sp.classList.remove('go');
         void sp.offsetWidth;
         sp.classList.add('go');
-        flipTimers.push(setTimeout(() => sp.classList.remove('go'), 1280));
+        flipTimers.push(setTimeout(() => sp.classList.remove('go'), 820));
       }
       flipTimers.push(setTimeout(() => {
         if (myToken !== openToken) return;
+        card.classList.remove('flipping');
         card.classList.add('idle-sway');
         $('dim').classList.remove('on');
-        if (source === 'home') runTrophyCheck();
-      }, 650));
-    }, 170);
+        if (source === 'home') flushPendingTrophyToasts();
+      }, reduced ? 80 : 480));
+    }, impactDelay);
     flipTimers.push(tid2);
   }, holdMs);
   flipTimers.push(tid1);
@@ -738,7 +925,8 @@ function presentCard(char, source = 'home', animate = false, isNew = false, toke
 
 // ======================== MULTI-PULL BATCH SUMMARY (NO RE-FANFARE ON BACK!) ========================
 function showBatchSummary(playCelebration = false) {
-  clearCeremonyTimers();
+  openToken++;
+  abortCeremony(true);
   stopPortraitAnim();
   currentCard = null;
   resultSource = 'home';
@@ -751,15 +939,15 @@ function showBatchSummary(playCelebration = false) {
   $('resultProgressPill').hidden = true;
   $('skipBatchBtn').hidden = true;
   $('againButton').hidden = false;
+  setResultCardInteractive(true);
   $('resultBackLabel').textContent = t.backHome;
 
-  const packId = save.activePack;
-  const hasStock = packId === 'base' || (save.inventory[packId] > 0);
-  if (hasStock) {
-    const p = PACK_KINDS[packId];
-    const pName = save.lang === 'zh' ? p.nameZh : p.nameEn;
-    const eff = getEffectivePullCount();
-    $('againLabel').textContent = save.lang === 'zh' ? `再抽 ${eff} 包 · ${pName}` : `Pull ×${eff} ${pName}`;
+  const plan = getNextPackPlan();
+  if (plan.hasStock) {
+    const pName = save.lang === 'zh' ? plan.pack.nameZh : plan.pack.nameEn;
+    $('againLabel').textContent = plan.count > 1
+      ? (save.lang === 'zh' ? `再抽 ${plan.count} 包 · ${pName}` : `Pull ×${plan.count} ${pName}`)
+      : (save.lang === 'zh' ? `下一包 · ${pName}` : `Open ${pName}`);
   } else {
     $('againLabel').textContent = t.outOfStock;
   }
@@ -776,7 +964,6 @@ function showBatchSummary(playCelebration = false) {
 
   const grid = $('batchGrid');
   grid.innerHTML = '';
-  // Preserve pull order with index indicator so players see their exact journey!
   lastBatch.forEach((item, idx) => {
     const el = createMiniCardEl(item.char, item.isNew, false);
     el.addEventListener('click', () => {
@@ -791,8 +978,8 @@ function showBatchSummary(playCelebration = false) {
   if (playCelebration) {
     sfx.reveal(maxTier);
     fx.celebrateTier(maxTier);
-    runTrophyCheck();
   }
+  flushPendingTrophyToasts();
 }
 
 function createMiniCardEl(char, isNew = false, locked = false) {
@@ -806,6 +993,7 @@ function createMiniCardEl(char, isNew = false, locked = false) {
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = `mini-card ${rKey}${locked ? ' locked' : ''}`;
+  btn.dataset.cid = char.id;
   btn.innerHTML = `
     <div class="mc-port">
       <canvas width="336" height="176"></canvas>
@@ -818,7 +1006,7 @@ function createMiniCardEl(char, isNew = false, locked = false) {
       <span class="mc-name">${esc(name)}</span>
       <span class="mc-score">${locked ? '—' : char.score}</span>
     </div>
-    <div class="mc-game">${esc(game)} · ${char.year}</div>
+    <div class="mc-game">${esc(game)} · ${esc(yearDisplay(char))}</div>
   `;
   renderPortrait(btn.querySelector('canvas'), char, 0);
   return btn;
@@ -835,43 +1023,68 @@ function createListRowEl(char, locked = false) {
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = `list-row ${rKey}${locked ? ' locked' : ''}`;
+  btn.dataset.cid = char.id;
   btn.innerHTML = `
-    <div class="lr-thumb"><canvas width="168" height="88"></canvas></div>
+    <div class="lr-thumb"><canvas width="108" height="64"></canvas></div>
     <div class="lr-info">
       <div class="lr-top">
         <span class="rarity-chip">${rKey}</span>
         <span class="lr-name">${esc(name)}${isFav ? ' ★' : ''}</span>
       </div>
-      <div class="lr-sub">${esc(game)} · ${char.year}</div>
+      <div class="lr-sub">${esc(game)} · ${esc(yearDisplay(char))}</div>
     </div>
     <div class="lr-right">
       <span class="lr-score">${locked ? `#${char.rank}` : char.score}</span>
       <span class="lr-dup">${locked ? (save.lang === 'zh' ? '未解锁' : 'Locked') : `×${dupCount}`}</span>
     </div>
   `;
-  renderPortrait(btn.querySelector('canvas'), char, 0);
+  renderPortraitThumb(btn.querySelector('canvas'), char);
   return btn;
 }
 
 function showMissingHintDialog(char) {
   sfx.click();
+  const t = T();
   const r = RARITIES[char.tier];
   const game = save.lang === 'zh' ? char.gameZh : char.gameEn;
   const matchingPacks = Object.values(PACK_KINDS)
     .filter((p) => p.bit && (char.packMask & p.bit))
     .map((p) => save.lang === 'zh' ? p.nameZh : p.nameEn);
   const packList = matchingPacks.length ? matchingPacks.join(' / ') : (save.lang === 'zh' ? '万界基础包' : 'GameVerse Base');
+  const craftCost = CRAFT_COSTS[char.tier] ?? 1600;
+  const canCraft = save.coins >= craftCost;
+
   openDialog(
     save.lang === 'zh' ? '未收集角色线索' : 'Uncollected Soul Clue',
-    `<p><span class="rarity-chip ${r.key}" style="margin-right:6px">${r.key}</span> <strong>${esc(game)}</strong> (${char.year})</p>
+    `<p><span class="rarity-chip ${r.key}" style="margin-right:6px">${r.key}</span> <strong>${esc(game)}</strong> (${esc(yearDisplay(char))})</p>
      <p style="color:var(--dim)">${save.lang === 'zh'
       ? `全球档案编号 #${char.rank} · 推荐获取卡包：<strong>${esc(packList)}</strong>`
       : `Archive #${char.rank} · Recommended packs: <strong>${esc(packList)}</strong>`
-    }</p>`
+    }</p>
+     <p style="font-size:11.5px;color:var(--dim)">${save.lang === 'zh'
+      ? `也可直接消耗星尘定向合成该角色（当前拥有 ✦${save.coins.toLocaleString()}）。`
+      : `Or craft this missing soul directly with Star Shards (You have ✦${save.coins.toLocaleString()}).`
+    }</p>
+     <div class="dialog-actions">
+       <button type="button" class="dialog-btn" id="craftSoulBtn" ${canCraft ? '' : 'disabled'}>${canCraft ? t.craftBtn(craftCost) : t.craftShort(craftCost)}</button>
+     </div>`
   );
+
+  $('craftSoulBtn')?.addEventListener('click', () => {
+    const res = craftMissingCard(save, char.id);
+    if (!res) return;
+    settleTrophies({ deferToast: false });
+    persistSave(save);
+    sfx.chest();
+    dialog.close();
+    refreshHeaderAndHome();
+    renderBinder();
+    enqueueToast(t.craftedTitle, save.lang === 'zh' ? `已解锁「${char.zh}」` : `Unlocked ${char.en}`);
+    presentCard(char, 'binder', false, true);
+  });
 }
 
-// ======================== BINDER VIEW (OWNED / FAV / MISSING + GRID/LIST MODE) ========================
+// ======================== BINDER VIEW (OWNED / FAV / MISSING + GRID/LIST + CONTINUITY) ========================
 function renderBinder() {
   const t = T();
   $('binderTitle').textContent = t.binderTitle;
@@ -884,18 +1097,25 @@ function renderBinder() {
   $('missingTab').setAttribute('aria-pressed', String(binderTab === 'missing'));
   $('viewToggle').textContent = binderMode === 'grid' ? '☰' : '⊞';
 
+  if (binderTab === 'missing' && binderSort === 'new') {
+    binderSort = 'rank';
+  }
   const sel = $('binderSort');
-  sel.innerHTML = `
-    <option value="new">${t.sortNew}</option>
-    <option value="score">${t.sortScore}</option>
-    <option value="tier">${t.sortTier}</option>
-    <option value="rank">${t.sortRank}</option>
-    <option value="year">${t.sortYear}</option>
-  `;
+  sel.innerHTML = binderTab === 'missing'
+    ? `
+      <option value="rank">${t.sortRank}</option>
+      <option value="tier">${t.sortTier}</option>
+      <option value="score">${t.sortScore}</option>
+      <option value="year">${t.sortYear}</option>
+    `
+    : `
+      <option value="new">${t.sortNew}</option>
+      <option value="score">${t.sortScore}</option>
+      <option value="tier">${t.sortTier}</option>
+      <option value="rank">${t.sortRank}</option>
+      <option value="year">${t.sortYear}</option>
+    `;
   sel.value = binderSort;
-
-  const ownedCount = Object.keys(save.owned).length;
-  $('binderCount').textContent = `${ownedCount.toLocaleString()} / ${TOTAL_CHARACTERS.toLocaleString()}`;
 
   // Choose base source pool according to tab
   let baseItems;
@@ -933,12 +1153,19 @@ function renderBinder() {
     items = items.filter((c) =>
       c.gameZh.toLowerCase().includes(q) ||
       c.gameEn.toLowerCase().includes(q) ||
-      (binderTab !== 'missing' && (c.zh.toLowerCase().includes(q) || c.en.toLowerCase().includes(q))) ||
-      (binderTab === 'missing' && (c.zh.toLowerCase().includes(q) || c.en.toLowerCase().includes(q)))
+      c.zh.toLowerCase().includes(q) ||
+      c.en.toLowerCase().includes(q)
     );
   }
 
-  // Sort
+  // Show live hit count when searching or filtering
+  const ownedCount = Object.keys(save.owned).length;
+  const isFiltered = q.length > 0 || binderTier !== -1 || binderTab !== 'owned';
+  $('binderCount').textContent = isFiltered
+    ? (save.lang === 'zh' ? `命中 ${items.length.toLocaleString()} · 已收 ${ownedCount.toLocaleString()}/${TOTAL_CHARACTERS.toLocaleString()}` : `${items.length.toLocaleString()} shown · ${ownedCount.toLocaleString()}/${TOTAL_CHARACTERS.toLocaleString()}`)
+    : `${ownedCount.toLocaleString()} / ${TOTAL_CHARACTERS.toLocaleString()}`;
+
+  // Sort (unknown years placed at the end when sorting by debut year!)
   if (binderSort === 'new' && binderTab !== 'missing') {
     items.sort((a, b) => (save.owned[b.id]?.firstAt || 0) - (save.owned[a.id]?.firstAt || 0));
   } else if (binderSort === 'score') {
@@ -946,7 +1173,11 @@ function renderBinder() {
   } else if (binderSort === 'tier') {
     items.sort((a, b) => b.tier - a.tier || a.rank - b.rank);
   } else if (binderSort === 'year') {
-    items.sort((a, b) => a.year - b.year);
+    items.sort((a, b) => {
+      const ya = a.yearKnown ? a.year : 9999;
+      const yb = b.yearKnown ? b.year : 9999;
+      return ya - yb || a.rank - b.rank;
+    });
   } else {
     items.sort((a, b) => a.rank - b.rank);
   }
@@ -958,7 +1189,7 @@ function renderBinder() {
   list.innerHTML = '';
 
   const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
-  binderPage = Math.min(binderPage, totalPages);
+  binderPage = Math.max(1, Math.min(binderPage, totalPages));
 
   if (!items.length) {
     list.innerHTML = `<div class="empty-state">${t.binderEmpty}</div>`;
@@ -970,13 +1201,18 @@ function renderBinder() {
   const slice = items.slice(startIdx, startIdx + PAGE_SIZE);
   const isLocked = binderTab === 'missing';
 
+  let focusTargetEl = null;
   slice.forEach((char, i) => {
     const el = binderMode === 'list' ? createListRowEl(char, isLocked) : createMiniCardEl(char, false, isLocked);
+    if (binderRestorePending && startIdx + i === binderIdx) {
+      focusTargetEl = el;
+    }
     el.addEventListener('click', () => {
       if (isLocked) {
         showMissingHintDialog(char);
       } else {
         sfx.click();
+        binderSavedScroll = $('binderScroll').scrollTop;
         binderIdx = startIdx + i;
         presentCard(char, 'binder', false, false);
       }
@@ -984,7 +1220,16 @@ function renderBinder() {
     list.appendChild(el);
   });
 
-  $('binderScroll').scrollTop = 0;
+  if (binderRestorePending) {
+    binderRestorePending = false;
+    $('binderScroll').scrollTop = binderSavedScroll;
+    if (focusTargetEl) {
+      focusTargetEl.scrollIntoView({ block: 'nearest' });
+      focusTargetEl.focus({ preventScroll: true });
+    }
+  } else {
+    $('binderScroll').scrollTop = 0;
+  }
 
   const pager = $('binderPager');
   pager.hidden = totalPages <= 1;
@@ -1039,7 +1284,7 @@ function renderTrophies() {
   $('trophyList').innerHTML = html;
 }
 
-// ======================== MARKET VIEW ========================
+// ======================== MARKET VIEW (LIVE SEED ROLLOVER + PURCHASE RE-VALIDATION!) ========================
 function renderMarket() {
   const t = T();
   const now = Date.now();
@@ -1055,6 +1300,7 @@ function renderMarket() {
   else { mfBtn.disabled = true; mfBtn.textContent = formatMs(rem); }
 
   const shelf = getMarketShelf(now);
+  renderedMarketSeed = shelf.seed;
   $('marketTimer').textContent = t.refreshIn(formatMs(shelf.nextRefresh - now));
 
   const grid = $('marketGrid');
@@ -1082,19 +1328,32 @@ function renderMarket() {
 
   grid.querySelectorAll('.mi-buy').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const price = Number(btn.dataset.price);
-      const packId = btn.dataset.pack;
-      const key = `${btn.dataset.seed}:${btn.dataset.slot}`;
-      if (save.coins < price || save.shelfBought[key]) return;
+      const slotIdx = Number(btn.dataset.slot);
+      const uiSeed = Number(btn.dataset.seed);
+      // Live cycle re-validation so stale shelf slots can NEVER be purchased after rollover!
+      const liveShelf = getMarketShelf(Date.now());
+      if (liveShelf.seed !== uiSeed) {
+        renderMarket();
+        enqueueToast(
+          save.lang === 'zh' ? '货架已刷新！' : 'Shelf Refreshed!',
+          save.lang === 'zh' ? '请查看本轮最新精选卡包' : 'Check out the new rotating packs'
+        );
+        return;
+      }
+      const liveSlot = liveShelf.slots.find((s) => s.slot === slotIdx);
+      if (!liveSlot) return;
+      const key = `${liveShelf.seed}:${liveSlot.slot}`;
+      if (save.coins < liveSlot.price || save.shelfBought[key]) return;
+
       sfx.chest();
-      save.coins -= price;
+      save.coins -= liveSlot.price;
       save.shelfBought[key] = true;
-      save.inventory[packId] = (save.inventory[packId] || 0) + 1;
-      save.activePack = packId;
+      save.inventory[liveSlot.packId] = (save.inventory[liveSlot.packId] || 0) + 1;
+      save.activePack = liveSlot.packId;
       persistSave(save);
       refreshHeaderAndHome();
       renderMarket();
-      const p = PACK_KINDS[packId];
+      const p = PACK_KINDS[liveSlot.packId];
       enqueueToast(
         save.lang === 'zh' ? `已购入 ${p.nameZh}！` : `Purchased ${p.nameEn}!`,
         save.lang === 'zh' ? '已自动装备至主页' : 'Equipped on Home!'
@@ -1107,6 +1366,10 @@ setInterval(() => {
   if (currentView === 'market') {
     const now = Date.now();
     const shelf = getMarketShelf(now);
+    if (shelf.seed !== renderedMarketSeed) {
+      renderMarket();
+      return;
+    }
     $('marketTimer').textContent = T().refreshIn(formatMs(shelf.nextRefresh - now));
     const rem = getFreeClaimRemaining(save, now);
     const mfBtn = $('mfClaimBtn');
@@ -1116,9 +1379,12 @@ setInterval(() => {
   $('marketBadge').hidden = getFreeClaimRemaining(save) > 0;
 }, 1000);
 
-// ======================== HORIZONTAL SWIPE & KEYBOARD NAVIGATION ========================
+// ======================== HORIZONTAL SWIPE (TILT-SAFE!) & KEYBOARD NAVIGATION ========================
 function walkCard(delta) {
   if (currentView !== 'result' || !currentCard) return;
+  const card = $('personCard');
+  if (card.classList.contains('face-down') || card.classList.contains('flipping')) return;
+
   if (resultSource === 'batch-inspect' && lastBatch.length > 1) {
     const next = batchSeqIdx + delta;
     if (next >= 0 && next < lastBatch.length) {
@@ -1138,31 +1404,55 @@ function walkCard(delta) {
   }
 }
 
-// Touch swipe on Result card (>= 48px horizontal, ignoring vertical)
+// Touch swipe on Result card (>= 48px horizontal); pauses 3D tilt once horizontal swipe locks!
 (() => {
-  let sx = 0, sy = 0, tracking = false;
+  let sx = 0, sy = 0, tracking = false, pointerId = null;
   const wrap = $('cardWrap');
+  const card = $('personCard');
+
+  const releaseSwipe = () => {
+    tracking = false;
+    pointerId = null;
+    card.dataset.swipeLocked = '';
+  };
+
   wrap.addEventListener('pointerdown', (e) => {
-    sx = e.clientX; sy = e.clientY; tracking = true;
+    if (tracking) return;
+    sx = e.clientX; sy = e.clientY; tracking = true; pointerId = e.pointerId;
+  });
+  wrap.addEventListener('pointermove', (e) => {
+    if (!tracking || e.pointerId !== pointerId) return;
+    const dx = Math.abs(e.clientX - sx);
+    const dy = Math.abs(e.clientY - sy);
+    if (dx > 12 && dx > dy * 1.2) {
+      card.dataset.swipeLocked = '1';
+      card.classList.remove('tilting');
+    }
   });
   wrap.addEventListener('pointerup', (e) => {
-    if (!tracking) return;
-    tracking = false;
+    if (!tracking || e.pointerId !== pointerId) return;
     const dx = e.clientX - sx;
     const dy = Math.abs(e.clientY - sy);
+    releaseSwipe();
     if (Math.abs(dx) >= 48 && Math.abs(dx) > dy * 1.4) {
       walkCard(dx < 0 ? 1 : -1);
     }
   });
+  wrap.addEventListener('pointercancel', releaseSwipe);
 })();
 
 window.addEventListener('keydown', (e) => {
   if (dialog.open) return;
-  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
-  if (currentView === 'home' && (e.code === 'Space' || e.code === 'Enter')) {
+  const el = e.target;
+  const isInteractive = el && (
+    el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' ||
+    el.tagName === 'BUTTON' || el.tagName === 'A'
+  );
+  // NEVER hijack Enter/Space when focus is on another interactive button (like Gift/Binder/Market)!
+  if (currentView === 'home' && !isInteractive && (e.code === 'Space' || e.code === 'Enter')) {
     e.preventDefault();
     animateAutoTear();
-  } else if (currentView === 'result') {
+  } else if (currentView === 'result' && !(el && (el.tagName === 'INPUT' || el.tagName === 'SELECT'))) {
     if (e.key === 'ArrowRight') walkCard(1);
     else if (e.key === 'ArrowLeft') walkCard(-1);
     else if (e.key === 'Escape') $('resultBackBtn').click();
@@ -1183,7 +1473,7 @@ $('soundButton').addEventListener('click', () => {
   sfx.setEnabled(save.sound);
   persistSave(save);
   updateSoundIcon();
-  if (save.sound) sfx.click();
+  if (save.sound) { sfx.unlock(); sfx.click(); }
 });
 
 $('langButton').addEventListener('click', () => {
@@ -1229,13 +1519,13 @@ $('levelInfo').addEventListener('click', () => {
     `<p style="margin-top:0;color:var(--dim)">${save.lang === 'zh' ? `当前卡包：<strong>${pack.nameZh}</strong>（基础包爆率随账号等级持续提升）` : `Active Pack: <strong>${pack.nameEn}</strong> (Base rates improve with level)`}</p>
      ${rows}
      <p style="font-size:11.5px;color:var(--dim);margin-bottom:0">${save.lang === 'zh'
-      ? '说明：若某个主题包在目标稀有度角色不足，将自动平滑回退至相邻稀有度；抽到已拥有角色时享有 35% 防重复重抽保护，重复角色额外返还星尘。'
-      : 'Note: Themed packs smoothly fall back to an adjacent rarity if a tier is sparse. Duplicate pulls receive a 35% reroll protection plus bonus Star Shards.'
+      ? '说明：若某个主题包在目标稀有度角色不足，将自动平滑回退至相邻稀有度；抽到已拥有角色时享有 35% 防重复重抽保护并返还星尘，在图鉴「未收集」中可用星尘定向兑换缺卡。'
+      : 'Note: Themed packs smoothly fall back to an adjacent rarity if sparse. Duplicates get 35% reroll protection + bonus Shards, which can directly craft missing souls in Binder → Missing.'
     }</p>`
   );
 });
 
-// Chest Modal — "立即开包" actually opens the pack immediately!
+// Chest Modal — Token-guarded "Rip Now" (never fires if user leaves Home!)
 $('levelChest').addEventListener('click', () => {
   if (save.chests <= 0) {
     sfx.click();
@@ -1262,7 +1552,7 @@ $('levelChest').addEventListener('click', () => {
     persistSave(save);
     dialog.close();
     switchView('home');
-    setTimeout(() => animateAutoTear(), 140);
+    scheduleHomeAutoTear(reward.packId, 140);
   });
 });
 
@@ -1315,7 +1605,7 @@ $('aboutButton').addEventListener('click', () => {
   openDialog(
     T().aboutTitle,
     `<p style="margin-top:0">${save.lang === 'zh'
-      ? `灵感致敬 <strong>100bcards.com</strong>。收录 1978–2026 年 <strong>${TOTAL_CHARACTERS.toLocaleString()}</strong> 名真实游戏角色（Wikidata 全球影响力量化 + 160+ 传奇手工精校与专属像素立绘）。`
+      ? `灵感致敬 <strong>100bcards.com</strong>。收录 1978–2026 年 <strong>${TOTAL_CHARACTERS.toLocaleString()}</strong> 名真实游戏角色（Wikidata 全球影响力量化 + 160+ 传奇手工精校与 35/35 全 UR 专属像素立绘）。`
       : `Inspired by <strong>100bcards.com</strong>. Features <strong>${TOTAL_CHARACTERS.toLocaleString()}</strong> real video game characters from 1978–2026.`
     }</p>
      <p style="font-size:11.5px;color:var(--dim)">${save.lang === 'zh'
@@ -1345,6 +1635,7 @@ $('aboutButton').addEventListener('click', () => {
   });
 });
 
+// Strict validated Save Import — verifies schema & localStorage write BEFORE replacing live save!
 $('importSaveInput').addEventListener('change', (e) => {
   const file = e.target.files?.[0];
   e.target.value = '';
@@ -1352,15 +1643,15 @@ $('importSaveInput').addEventListener('change', (e) => {
   const reader = new FileReader();
   reader.onload = () => {
     try {
-      const parsed = JSON.parse(String(reader.result));
-      if (!parsed || typeof parsed !== 'object' || typeof parsed.owned !== 'object') {
-        throw new Error('Invalid save schema');
-      }
+      const sanitized = validateSaveJSON(reader.result);
       if (!confirm(save.lang === 'zh' ? '确认覆盖当前进度并导入该存档吗？' : 'Overwrite current progress with this save?')) return;
-      persistSave({ ...save, ...parsed });
+      if (!persistSave(sanitized)) {
+        alert(save.lang === 'zh' ? '本地存储写入失败，当前存档未被修改。' : 'Storage write failed; current save was preserved.');
+        return;
+      }
       location.reload();
     } catch {
-      alert(save.lang === 'zh' ? '存档文件格式无效，导入失败。' : 'Invalid save JSON file.');
+      alert(save.lang === 'zh' ? '存档文件格式无效，导入失败（当前进度已保留）。' : 'Invalid save JSON file (current progress preserved).');
     }
   };
   reader.readAsText(file);
@@ -1374,7 +1665,6 @@ function advanceBatchSeq() {
     presentCard(item.char, 'batch-seq', true, item.isNew);
   } else {
     showBatchSummary(false);
-    runTrophyCheck();
   }
 }
 
@@ -1391,7 +1681,7 @@ $('resultBackBtn').addEventListener('click', () => {
 });
 
 $('favoriteButton').addEventListener('click', () => {
-  if (!currentCard || !save.owned[currentCard.id]) return;
+  if (!currentCard || !save.owned[currentCard.id] || $('favoriteButton').disabled) return;
   const rec = save.owned[currentCard.id];
   rec.fav = !rec.fav;
   if (rec.fav) sfx.fav(); else sfx.click();
@@ -1399,33 +1689,39 @@ $('favoriteButton').addEventListener('click', () => {
   const t = T();
   $('favoriteButton').classList.toggle('on', rec.fav);
   $('favoriteButton').innerHTML = `${rec.fav ? '★' : '☆'} <span id="favLabel">${rec.fav ? t.favOn : t.favAdd}</span>`;
-  runTrophyCheck();
+  settleTrophies({ deferToast: false });
 });
 
 $('shareButton').addEventListener('click', () => {
-  if (!currentCard) return;
+  if (!currentCard || $('shareButton').disabled) return;
   sfx.click();
   exportCardPNG(currentCard, save.lang);
 });
 
 $('againButton').addEventListener('click', () => {
+  if ($('againButton').disabled) return;
   sfx.click();
   if (resultSource === 'batch-seq') {
     advanceBatchSeq();
     return;
   }
-  const packId = save.activePack;
-  const hasStock = packId === 'base' || (save.inventory[packId] > 0);
+  const plan = getNextPackPlan();
   switchView('home');
-  if (hasStock) {
-    setTimeout(() => animateAutoTear(), 140);
+  if (plan.hasStock) {
+    scheduleHomeAutoTear(plan.packId, 140);
   }
 });
 
 // Binder controls
 $('allTab').addEventListener('click', () => { sfx.click(); binderTab = 'owned'; binderPage = 1; renderBinder(); });
 $('favoritesTab').addEventListener('click', () => { sfx.click(); binderTab = 'fav'; binderPage = 1; renderBinder(); });
-$('missingTab').addEventListener('click', () => { sfx.click(); binderTab = 'missing'; binderPage = 1; renderBinder(); });
+$('missingTab').addEventListener('click', () => {
+  sfx.click();
+  binderTab = 'missing';
+  if (binderSort === 'new') binderSort = 'rank';
+  binderPage = 1;
+  renderBinder();
+});
 $('viewToggle').addEventListener('click', () => {
   sfx.click();
   binderMode = binderMode === 'grid' ? 'list' : 'grid';

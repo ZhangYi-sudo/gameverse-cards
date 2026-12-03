@@ -19,20 +19,28 @@ export class PackRenderer {
     this.pack = pack;
     this.lang = lang;
     this.glowColor = pack.accent || '#f6e6bd';
+    if (!this.raf) this.draw(0);
   }
 
   setTear(progress, glowColor) {
     this.tear = Math.max(0, Math.min(1, progress));
     if (glowColor) this.glowColor = glowColor;
+    if (!this.raf) this.draw(0);
   }
 
   setTilt(nx, ny) {
     this.tiltX = Math.max(-1, Math.min(1, nx));
     this.tiltY = Math.max(-1, Math.min(1, ny));
+    if (!this.raf) this.draw(0);
   }
 
   start() {
     if (this.raf) return;
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      this.draw(0);
+      return;
+    }
     const loop = (now) => {
       this.draw((now - this._t0) / 1000);
       this.raf = requestAnimationFrame(loop);
@@ -49,9 +57,10 @@ export class PackRenderer {
     const c = this.canvas;
     const ctx = this.ctx;
     if (!c || !ctx || !this.pack) return;
+    const cssW = c.clientWidth;
+    const cssH = c.clientHeight;
+    if (!cssW || !cssH) return; // Skip off-screen / hidden canvas draws
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const cssW = c.clientWidth || 216;
-    const cssH = c.clientHeight || 340;
     const pw = Math.round(cssW * dpr);
     const ph = Math.round(cssH * dpr);
     if (c.width !== pw || c.height !== ph) {

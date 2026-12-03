@@ -920,6 +920,235 @@ function drawBespoke(pen, char, frame) {
       return true;
     }
 
+    case 'Q19355': { // LARA CROFT — Dual Pistols + Teal Tank Top + Iconic Long Braid!
+      // Long trailing chestnut braid
+      line(cx - 6, by - 49, cx - 18, by - 26 + (frame ? 1 : -1), 4, '#5c3317');
+      px(cx - 19, by - 27, 3, 3, '#78350f');
+      // Boots & athletic legs + dual thigh holsters
+      px(cx - 10, by - 16, 6, 16, '#e2b58e'); px(cx + 4, by - 16, 6, 16, '#e2b58e');
+      px(cx - 11, by - 7, 7, 7, '#3f2a1d'); px(cx + 4, by - 7, 7, 7, '#3f2a1d');
+      px(cx - 11, by - 17, 7, 4, '#292524'); px(cx + 4, by - 17, 7, 4, '#292524');
+      // Khaki explorer shorts & buckle belt
+      px(cx - 10, by - 24, 20, 9, '#785a3c');
+      px(cx - 10, by - 25, 20, 2, '#292524'); px(cx - 2, by - 25, 4, 2, '#facc15');
+      // Signature teal tank top
+      px(cx - 8, by - 40, 16, 16, '#0d9488');
+      px(cx - 7, by - 39, 6, 12, '#2dd4bf');
+      // Raised arms gripping dual silver pistols!
+      line(cx - 8, by - 36, cx - 22, by - 40, 4, '#e2b58e');
+      line(cx + 8, by - 36, cx + 22, by - 40, 4, '#e2b58e');
+      px(cx - 31, by - 43, 11, 3, '#e2e8f0'); px(cx - 23, by - 40, 3, 4, '#334155');
+      px(cx + 20, by - 43, 11, 3, '#e2e8f0'); px(cx + 20, by - 40, 3, 4, '#334155');
+      if (frame) {
+        px(cx - 34, by - 44, 3, 3, '#fef08a');
+        px(cx + 31, by - 44, 3, 3, '#fef08a');
+      }
+      // Head, sharp eyes & swept bangs
+      ell(cx, by - 49, 7, 7, '#f0c7a0');
+      ell(cx, by - 54, 8, 4, '#5c3317');
+      px(cx - 8, by - 53, 2, 6, '#5c3317'); px(cx + 6, by - 53, 2, 6, '#5c3317');
+      px(cx - 4, by - 50, 2, 2, '#1e293b'); px(cx + 2, by - 50, 2, 2, '#1e293b');
+      px(cx - 2, by - 45, 4, 1, '#be123c');
+      return true;
+    }
+
+    case 'Q852126': { // SOLID SNAKE — Stealth Crouch + Trailing Bandana + Silenced SOCOM + "!" Alert!
+      // Floating Metal Gear "!" alert icon above right!
+      px(cx + 20, by - 64 + (frame ? -1 : 0), 4, 11, '#ef4444');
+      px(cx + 21, by - 63 + (frame ? -1 : 0), 2, 9, '#fef08a');
+      px(cx + 20, by - 51 + (frame ? -1 : 0), 4, 3, '#ef4444');
+      px(cx + 21, by - 50 + (frame ? -1 : 0), 2, 1, '#fef08a');
+      // Trailing grey-blue tactical bandana tails fluttering left
+      line(cx - 7, by - 46, cx - 26, by - 49 + (frame ? -2 : 2), 3, '#64748b');
+      line(cx - 7, by - 45, cx - 22, by - 41 + (frame ? 1 : -1), 2, '#94a3b8');
+      // Crouched stealth stance legs (low center of gravity!)
+      px(cx - 14, by - 14, 10, 14, '#1e293b'); px(cx + 2, by - 16, 10, 16, '#1e293b');
+      px(cx - 15, by - 6, 10, 6, '#0f172a'); px(cx + 3, by - 6, 10, 6, '#0f172a');
+      // Sneaking Suit torso + dark olive tactical vest/straps
+      px(cx - 12, by - 36, 24, 21, '#334155');
+      px(cx - 10, by - 35, 20, 14, '#475569');
+      px(cx - 11, by - 35, 4, 18, '#1e293b'); px(cx + 7, by - 35, 4, 18, '#1e293b');
+      px(cx - 12, by - 22, 24, 3, '#1e293b');
+      // Aimed Silenced SOCOM Pistol + Crimson Laser Sight!
+      px(cx + 9, by - 31, 10, 6, '#334155');
+      px(cx + 16, by - 32, 18, 4, '#0f172a'); // long suppressor barrel
+      px(cx + 17, by - 31, 15, 1, '#94a3b8');
+      px(cx + 34, by - 30, 18, 1, '#ef4444aa'); // laser beam!
+      // Grizzled head, stubble & iconic forehead bandana
+      ell(cx - 1, by - 44, 7.5, 7.5, '#e8be96');
+      px(cx - 7, by - 42, 13, 4, '#a17c5d'); // rugged stubble
+      px(cx - 8, by - 51, 15, 5, '#473628'); // dark mullet hair
+      px(cx - 9, by - 48, 17, 3, '#64748b'); // bandana wrap
+      px(cx - 8, by - 48, 15, 1, '#cbd5e1');
+      px(cx - 4, by - 44, 2, 2, '#0f172a'); px(cx + 2, by - 44, 2, 2, '#0f172a');
+      return true;
+    }
+
+    case 'Q3176734': { // LEON S. KENNEDY — Swept Blonde Hair + Shearling Bomber Jacket + Laser Handgun!
+      // Tactical boots & dark trousers
+      px(cx - 9, by - 20, 6, 20, '#1e293b'); px(cx + 3, by - 20, 6, 20, '#1e293b');
+      px(cx - 10, by - 6, 7, 6, '#09090b'); px(cx + 3, by - 6, 7, 6, '#09090b');
+      // Brown leather bomber jacket with iconic cream shearling fur collar!
+      px(cx - 11, by - 41, 22, 22, '#5c3a21');
+      px(cx - 9, by - 40, 7, 18, '#7c4d2b');
+      px(cx - 4, by - 39, 8, 19, '#18181b'); // black inner tactical tee
+      px(cx - 11, by - 43, 22, 5, '#f5efe0'); // iconic thick shearling collar!
+      // Extended arm + Silver Ghost handgun + red laser beam
+      px(cx - 15, by - 38, 5, 15, '#5c3a21');
+      px(cx + 10, by - 37, 13, 5, '#5c3a21');
+      px(cx + 22, by - 37, 11, 3, '#cbd5e1');
+      px(cx + 23, by - 34, 3, 4, '#18181b');
+      px(cx + 33, by - 36, 16, 1, '#ef4444bb');
+      // Head + iconic parted sandy-blonde Leon fringe!
+      ell(cx, by - 51, 7.5, 7.5, '#f4d2b0');
+      ell(cx, by - 56, 9, 4.5, '#c69c5d');
+      px(cx - 9, by - 56, 6, 10, '#c69c5d'); // swept side curtain
+      px(cx + 3, by - 56, 6, 9, '#d6b174');  // bright blonde parting
+      px(cx - 5, by - 54, 4, 4, '#b08649');
+      px(cx - 4, by - 51, 2, 2, '#2563eb'); px(cx + 2, by - 51, 2, 2, '#2563eb');
+      return true;
+    }
+
+    case 'Q20747502': { // TRACER — Blink Trails + Amber Goggles + Glowing Cyan Chronal Chest Rig + Orange Leggings!
+      // Cyan Blink speed-afterimage streaks trailing left!
+      px(cx - 38, by - 48 + (frame ? 1 : 0), 22, 2, '#38bdf899');
+      px(cx - 32, by - 34, 18, 2, '#7dd3fcbb');
+      px(cx - 36, by - 20, 20, 2, '#0ea5e988');
+      // Athletic sprint legs in unmistakable bright orange leggings + white/blue sneakers
+      line(cx - 5, by - 20, cx - 14, by - 3, 5, '#f97316');
+      line(cx + 4, by - 20, cx + 11, by - 3, 5, '#fb923c');
+      px(cx - 17, by - 6, 8, 5, '#f8fafc'); px(cx + 9, by - 6, 8, 5, '#f8fafc');
+      // Cropped brown bomber jacket + bright white/cyan Chronal Accelerator chest rig!
+      px(cx - 10, by - 40, 20, 19, '#78350f');
+      px(cx - 8, by - 39, 16, 15, '#e2e8f0'); // white harness
+      circ(cx, by - 32, 4.5, '#0ea5e9');      // glowing cyan chronal core!
+      circ(cx, by - 32, 2, '#e0f2fe');
+      // Dual Pulse Pistols with glowing cyan energy rings
+      line(cx - 9, by - 36, cx - 22, by - 34, 4, '#78350f');
+      line(cx + 9, by - 36, cx + 22, by - 38, 4, '#78350f');
+      px(cx - 30, by - 37, 9, 4, '#e2e8f0'); px(cx - 27, by - 36, 4, 2, '#38bdf8');
+      px(cx + 21, by - 41, 9, 4, '#e2e8f0'); px(cx + 24, by - 40, 4, 2, '#38bdf8');
+      // Head + iconic amber goggles + spiky brown hair!
+      ell(cx, by - 49, 7, 7, '#f5d0b0');
+      px(cx - 8, by - 53, 16, 4, '#f59e0b'); // amber goggles!
+      px(cx - 7, by - 52, 6, 2, '#fef08a'); px(cx + 1, by - 52, 6, 2, '#fef08a');
+      // Spiky dark brown hair flaring up & back
+      ell(cx, by - 56, 8.5, 4, '#451a03');
+      line(cx - 5, by - 57, cx - 14, by - 63, 3, '#451a03');
+      line(cx + 2, by - 58, cx + 10, by - 64, 3, '#5c2808');
+      px(cx - 2, by - 45, 4, 1, '#e11d48');
+      return true;
+    }
+
+    case 'Q1077276': { // CHUN-LI — Iconic Twin Ox-Horn Buns + White Ribbons + Royal Blue Gold-Trim Qipao!
+      // Flowing white satin bun ribbons!
+      line(cx - 12, by - 54, cx - 20, by - 38 + (frame ? -2 : 1), 2, '#f8fafc');
+      line(cx + 12, by - 54, cx + 20, by - 38 + (frame ? 1 : -2), 2, '#f8fafc');
+      // Muscular martial-arts kick/stance legs in dark tights + white combat boots
+      px(cx - 11, by - 20, 7, 20, '#78350f'); px(cx + 4, by - 20, 7, 20, '#78350f');
+      px(cx - 12, by - 8, 8, 8, '#f8fafc'); px(cx + 4, by - 8, 8, 8, '#f8fafc');
+      // Royal blue Qipao with iconic golden trim & waist sash
+      px(cx - 10, by - 41, 20, 23, '#1d4ed8');
+      px(cx - 10, by - 41, 20, 2, '#facc15');
+      px(cx - 3, by - 39, 6, 20, '#2563eb');
+      px(cx - 11, by - 23, 22, 4, '#f8fafc'); // white waist sash
+      px(cx - 11, by - 19, 22, 2, '#facc15');
+      // Puffed shoulders + martial arms + giant spiked bracelets!
+      circ(cx - 12, by - 38, 4, '#1d4ed8'); circ(cx + 12, by - 38, 4, '#1d4ed8');
+      line(cx - 12, by - 36, cx - 21, by - 29, 4, '#f4cfa8');
+      line(cx + 12, by - 36, cx + 23, by - 39, 4, '#f4cfa8');
+      px(cx - 22, by - 31, 5, 5, '#475569'); px(cx - 23, by - 30, 1, 3, '#e2e8f0'); // spiked cuff L
+      px(cx + 19, by - 41, 5, 5, '#475569'); px(cx + 24, by - 40, 1, 3, '#e2e8f0'); // spiked cuff R
+      // Head + unmistakable giant twin white-wrapped ox-horn hair buns!
+      ell(cx, by - 50, 7, 7, '#f4cfa8');
+      ell(cx, by - 55, 8, 4, '#1c1917');
+      circ(cx - 11, by - 56, 5.5, '#f8fafc'); circ(cx - 11, by - 56, 3.5, '#e2e8f0'); // left bun
+      circ(cx + 11, by - 56, 5.5, '#f8fafc'); circ(cx + 11, by - 56, 3.5, '#e2e8f0'); // right bun
+      px(cx - 14, by - 59, 6, 1, '#facc15'); px(cx + 8, by - 59, 6, 1, '#facc15');
+      px(cx - 4, by - 51, 2, 2, '#1c1917'); px(cx + 2, by - 51, 2, 2, '#1c1917');
+      px(cx - 2, by - 46, 4, 1, '#e11d48');
+      return true;
+    }
+
+    case 'Q852125': { // BOWSER — Huge Wide Spiked Green Shell + Curved Horns + Fiery Red Mane + Fire Breath!
+      // Massive hunched spiky Koopa shell behind torso (wide unmistakable boss silhouette!)
+      ell(cx - 12, by - 30, 20, 22, '#15803d');
+      ell(cx - 14, by - 34, 15, 16, '#22c55e');
+      // White shell rim + iconic conical white spikes!
+      ell(cx - 3, by - 30, 13, 21, '#fef9c3');
+      const spikes = [[-29, -38], [-25, -24], [-18, -48], [-16, -13]];
+      spikes.forEach(([sx, sy]) => {
+        px(cx + sx, by + sy, 5, 5, '#ffffff');
+        px(cx + sx - 2, by + sy + 1, 3, 3, '#f8fafc');
+      });
+      // Thick scaly tail with spikes
+      line(cx - 24, by - 11, cx - 36, by - 7, 6, '#eab308');
+      // Heavy yellow Koopa belly plates & thick stomping legs
+      ell(cx + 2, by - 25, 16, 17, '#facc15');
+      ell(cx + 4, by - 24, 12, 14, '#fef08a');
+      px(cx - 6, by - 31, 18, 2, '#ca8a04'); px(cx - 6, by - 24, 18, 2, '#ca8a04'); px(cx - 5, by - 17, 16, 2, '#ca8a04');
+      px(cx - 12, by - 12, 10, 12, '#eab308'); px(cx + 5, by - 12, 10, 12, '#eab308');
+      // Spiked black armbands & clawed arms
+      line(cx + 12, by - 34, cx + 24, by - 28, 7, '#eab308');
+      px(cx + 18, by - 33, 5, 8, '#18181b'); px(cx + 20, by - 34, 2, 2, '#ffffff');
+      // Massive draconic Koopa head, snout, twin white horns & fiery red mane!
+      ell(cx + 6, by - 49, 13, 10, '#16a34a');  // green brow
+      ell(cx + 14, by - 45, 10, 7, '#eab308');  // jaw/snout
+      // Fiery red hair crest & eyebrows
+      ell(cx + 1, by - 58, 9, 5, '#dc2626');
+      px(cx - 5, by - 62, 5, 5, '#ef4444'); px(cx + 3, by - 63, 5, 5, '#f97316');
+      // Twin curved white horns!
+      line(cx - 5, by - 55, cx - 14, by - 64, 4, '#fef9c3');
+      line(cx + 10, by - 56, cx + 19, by - 65, 4, '#fef9c3');
+      // Fierce red eye & fang
+      px(cx + 7, by - 51, 5, 3, '#ef4444'); px(cx + 9, by - 50, 2, 2, '#fef08a');
+      px(cx + 18, by - 42, 3, 4, '#ffffff');
+      // Blazing Fire Breath stream!
+      circ(cx + 31, by - 44, frame ? 6 : 5, '#f97316');
+      circ(cx + 39, by - 45, frame ? 7 : 5, '#ef4444');
+      circ(cx + 32, by - 44, 3, '#fef08a');
+      return true;
+    }
+
+    case 'Q1074285': { // SORA — Spiky Hair + Oversized Yellow Shoes + Giant Unmistakable Golden Keyblade!
+      // GIANT ICONIC KEYBLADE (angled boldly across right side so even tiny thumbnails read "KEY"!)
+      line(cx + 8, by - 25, cx + 38, by - 58, 3, '#e2e8f0');  // silver shaft
+      line(cx + 9, by - 26, cx + 37, by - 57, 1, '#ffffff');
+      // Iconic Key Teeth at blade tip!
+      px(cx + 32, by - 56, 9, 4, '#e2e8f0');
+      px(cx + 36, by - 52, 6, 7, '#cbd5e1');
+      px(cx + 31, by - 49, 6, 4, '#e2e8f0');
+      // Bold Golden D-Guard Hilt + Silver Mickey Chain!
+      px(cx + 3, by - 31, 12, 10, '#facc15');
+      px(cx + 6, by - 28, 6, 4, '#0f172a');
+      line(cx + 4, by - 21, cx - 2, by - 14, 1, '#e2e8f0');
+      circ(cx - 3, by - 13, 2, '#f8fafc');
+      // Oversized iconic Sora yellow shoes + red baggy shorts
+      ell(cx - 10, by - 4, 8, 4.5, '#facc15'); ell(cx + 9, by - 4, 8, 4.5, '#facc15');
+      px(cx - 14, by - 3, 9, 2, '#18181b'); px(cx + 5, by - 3, 9, 2, '#18181b');
+      px(cx - 10, by - 21, 20, 14, '#dc2626');
+      // Black/White/Red zip jacket + silver crown necklace
+      px(cx - 10, by - 39, 20, 19, '#18181b');
+      px(cx - 10, by - 39, 4, 16, '#f8fafc'); px(cx + 6, by - 39, 4, 16, '#f8fafc');
+      px(cx - 3, by - 38, 6, 15, '#dc2626');
+      px(cx - 2, by - 37, 4, 3, '#e2e8f0'); // crown pendant
+      // Arms + fingerless gloves
+      px(cx - 14, by - 37, 5, 13, '#18181b'); px(cx - 14, by - 25, 5, 4, '#facc15');
+      px(cx + 9, by - 36, 7, 11, '#18181b'); px(cx + 9, by - 28, 5, 5, '#facc15');
+      // Head + signature giant spiky chestnut hair!
+      ell(cx, by - 48, 7.5, 7.5, '#f6d5b2');
+      ell(cx, by - 54, 9, 4.5, '#6b3e1e');
+      line(cx - 6, by - 55, cx - 18, by - 61, 4, '#6b3e1e');
+      line(cx - 2, by - 57, cx - 7, by - 68, 4, '#854d27');
+      line(cx + 3, by - 57, cx + 10, by - 67, 4, '#6b3e1e');
+      line(cx + 7, by - 55, cx + 19, by - 59, 4, '#854d27');
+      // Bright blue eyes & big grin
+      px(cx - 4, by - 49, 3, 3, '#2563eb'); px(cx - 4, by - 49, 1, 1, '#fff');
+      px(cx + 2, by - 49, 3, 3, '#2563eb'); px(cx + 2, by - 49, 1, 1, '#fff');
+      px(cx - 3, by - 44, 6, 2, '#ffffff');
+      return true;
+    }
+
     default:
       return false;
   }
@@ -1123,9 +1352,14 @@ function drawProceduralFigure(pen, char, rng, frame) {
   }
 }
 
-// ======================== PUBLIC RENDER WITH CRISP 1PX INK OUTLINE POST-PASS ========================
-export function renderPortrait(canvas, char, frame = 0) {
-  if (!canvas || !char) return;
+// ======================== PUBLIC RENDER WITH CRISP 1PX INK OUTLINE POST-PASS & LRU CACHE ========================
+const PORTRAIT_CACHE = new Map();
+const MAX_CACHE = 160;
+
+function renderPortraitOffscreen(char, frame = 0) {
+  if (frame === 0 && PORTRAIT_CACHE.has(char.id)) {
+    return PORTRAIT_CACHE.get(char.id);
+  }
   const off = document.createElement('canvas');
   off.width = W;
   off.height = H;
@@ -1162,13 +1396,11 @@ export function renderPortrait(canvas, char, frame = 0) {
     for (let x = 0; x < W; x++) {
       const idx = (y * W + x) * 4;
       if (d[idx + 3] > 20) continue;
-      // 4-neighbor opaque check -> crisp 1px dark ink outline (#120d1c)
       const nL = alphaAt(x - 1, y) > 20;
       const nR = alphaAt(x + 1, y) > 20;
       const nU = alphaAt(x, y - 1) > 20;
       const nD = alphaAt(x, y + 1) > 20;
       if (nL || nR || nU || nD) {
-        // Top-left silhouette edge gets subtle luminous rim tint for 3D pop!
         if (nR || nD) {
           od[idx] = Math.round(18 * 0.65 + accRgb[0] * 0.35);
           od[idx + 1] = Math.round(13 * 0.65 + accRgb[1] * 0.35);
@@ -1203,10 +1435,34 @@ export function renderPortrait(canvas, char, frame = 0) {
     }
   }
 
+  if (frame === 0) {
+    if (PORTRAIT_CACHE.size >= MAX_CACHE) {
+      const firstKey = PORTRAIT_CACHE.keys().next().value;
+      PORTRAIT_CACHE.delete(firstKey);
+    }
+    PORTRAIT_CACHE.set(char.id, off);
+  }
+  return off;
+}
+
+export function renderPortrait(canvas, char, frame = 0) {
+  if (!canvas || !char) return;
+  const off = renderPortraitOffscreen(char, frame);
   const dctx = canvas.getContext('2d');
   dctx.imageSmoothingEnabled = false;
   dctx.clearRect(0, 0, canvas.width, canvas.height);
   dctx.drawImage(off, 0, 0, canvas.width, canvas.height);
+}
+
+// Focused center-upper crop for Binder List View compact thumbnails so character silhouette & face read cleanly!
+export function renderPortraitThumb(canvas, char) {
+  if (!canvas || !char) return;
+  const off = renderPortraitOffscreen(char, 0);
+  const dctx = canvas.getContext('2d');
+  dctx.imageSmoothingEnabled = false;
+  dctx.clearRect(0, 0, canvas.width, canvas.height);
+  // Crop central 108x64 bust+weapon focus window from the 168x88 stage
+  dctx.drawImage(off, 30, 8, 108, 64, 0, 0, canvas.width, canvas.height);
 }
 
 // Live 2-frame idle animation ONLY for the currently active hero card (zero overhead on binder thumbs!)
